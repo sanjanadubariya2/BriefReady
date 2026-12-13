@@ -1,69 +1,82 @@
-import Image from "next/image";
+import Link from "next/link";
+import { HeroDemo } from "@/components/landing/HeroDemo";
+import { RevealObserver } from "@/components/landing/RevealObserver";
+import { ScrollStory } from "@/components/landing/ScrollStory";
+import { ComingNext, Features, FinalCta, Principles, Problem } from "@/components/landing/Sections";
+import { PageTransition, SiteFooter, SiteHeader } from "@/components/SiteChrome";
+
+const SOURCES = ["Email", "Chat messages", "Call notes", "Google Meet", "Zoom", "Notion"];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="flex min-h-screen flex-col overflow-x-clip">
+      <SiteHeader />
+      <RevealObserver />
+      <PageTransition>
+        <main className="flex-1">
+          {/* Hero */}
+          <section className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-16 pt-14 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-24 lg:pt-20">
+            <div className="flex flex-col items-start">
+              <span className="animate-rise inline-flex items-center gap-2 rounded-full border border-line bg-sheet px-3 py-1 text-[13px] text-ink-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-marigold opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-marigold" />
+                </span>
+                For freelancers and small studios
+              </span>
+              <h1 className="mt-6 animate-rise font-serif text-[clamp(44px,6.2vw,80px)] leading-[1.0] tracking-[-0.02em] [animation-delay:80ms]">
+                Know what you&apos;re agreeing to <em className="hl hl-draw">before</em> you quote.
+              </h1>
+              <p className="mt-6 max-w-[520px] animate-rise text-lg text-ink-2 [animation-delay:160ms] sm:text-xl">
+                Paste a client&apos;s message. See what&apos;s confirmed, unclear and missing, and exactly what to ask.
+              </p>
+              <div className="mt-8 flex animate-rise flex-wrap gap-3 [animation-delay:240ms]">
+                <Link
+                  href="/app"
+                  className="group inline-flex items-center gap-2 rounded-xl bg-ink px-6 py-3.5 font-medium text-paper transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-10px_rgba(31,26,20,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
+                >
+                  Paste a brief
+                  <span className="text-marigold transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5">↗</span>
+                </Link>
+                <Link
+                  href="#how"
+                  className="inline-flex items-center rounded-xl border border-line-2 bg-sheet px-6 py-3.5 font-medium text-ink transition hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  See how it works
+                </Link>
+              </div>
+              <div className="mt-6 flex items-center gap-2 pl-6">
+                <svg viewBox="0 0 64 34" className="h-8 w-16 text-brick" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path className="draw" style={{ animationDelay: "1.1s" }} pathLength={1} d="M60 30C44 30 22 24 8 6" />
+                  <path className="draw" style={{ animationDelay: "1.6s" }} pathLength={1} d="M8 6l1 11M8 6l10 4" />
+                </svg>
+                <p className="animate-fade font-hand text-2xl text-brick [animation-delay:1.3s]">free · no sign-up · nothing stored</p>
+              </div>
+            </div>
+            <HeroDemo />
+          </section>
+
+          {/* Where briefs come from */}
+          <section className="border-y border-line/80 py-5" aria-label="Where briefs come from">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-8 gap-y-2 px-4 text-sm text-ink-3">
+              <span className="font-hand text-xl text-ochre">briefs from</span>
+              {SOURCES.map((s) => (
+                <span key={s} className="font-medium tracking-wide">
+                  {s}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <Problem />
+          <ScrollStory />
+          <Features />
+          <Principles />
+          <ComingNext />
+          <FinalCta />
+        </main>
+      </PageTransition>
+      <SiteFooter />
     </div>
   );
 }
