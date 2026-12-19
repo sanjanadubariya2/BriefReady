@@ -187,7 +187,7 @@ All variables are listed in [`.env.example`](.env.example).
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Accounts | Publishable key (`sb_publishable_…`), safe in the browser |
 | `SUPABASE_SERVICE_ROLE_KEY` | Deleting an account, client emails, Notion | Secret key (`sb_secret_…`). Server-only. **Never** prefix it with `NEXT_PUBLIC_` |
 | `TRANSCRIBE_PROVIDER`, `TRANSCRIBE_MODEL` | No | Speech-to-text for calls. Uses your AI key: Gemini (`gemini-3.5-transcribe`), Groq (`whisper-large-v3-turbo`) or OpenAI (`gpt-4o-mini-transcribe`) |
-| `INBOUND_EMAIL_ADDRESS`, `INBOUND_EMAIL_SECRET` | Client emails | Your Postmark inbound address, and a long random secret for the webhook |
+| `INBOUND_EMAIL_ADDRESS`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Client emails | Your Resend receiving address, API key and webhook signing secret. `INBOUND_EMAIL_SECRET` instead, for Postmark |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | Notion | From your Notion public integration. The redirect URI is optional |
 
 ---
@@ -201,7 +201,7 @@ Do them in this order. Steps 2 to 4 and 6 to 7 need accounts (Supabase). The app
 3. [Google sign-in](#3-google-sign-in-sso)
 4. [Email sign-in with your own SMTP](#4-email-sign-in-with-your-own-smtp)
 5. [Deploy to Vercel](#5-deploy-to-vercel), then finish the links in steps 2 to 4
-6. [Client emails (Postmark inbound)](#6-client-emails-postmark-inbound)
+6. [Client emails (Resend)](#6-client-emails-resend)
 7. [Notion](#7-notion)
 8. [Live calls](#8-live-calls)
 
@@ -319,24 +319,36 @@ Email-link sign-in works out of the box. Supabase's built-in mailer is only for 
 - [ ] Google and email sign-in both return you to the app. New accounts see the onboarding.
 - [ ] It works on a phone.
 
-### 6. Client emails (Postmark inbound)
+### 6. Client emails (Resend)
 
-Each user gets a private address like `abc123+k3x9…@inbound.postmarkapp.com`. Postmark receives the email and posts it to BriefReady.
+Each user gets a private address like `inbox+k3x9…@<id>.resend.app`. Resend receives the email and tells BriefReady, which fetches it and adds it to the right project.
 
-1. Sign up at https://postmarkapp.com and create a **Server**. Open its **Default Inbound Stream** and copy the inbound address (`…@inbound.postmarkapp.com`).
-2. Make a long random secret, for example with `openssl rand -hex 24`.
-3. In Postmark's inbound stream **Settings → Webhook URL**, enter:
-   ```
-   https://<your-app>.vercel.app/api/inbound/email?key=<your-secret>
-   ```
-4. In Vercel, add `INBOUND_EMAIL_ADDRESS` (the inbound address from step 1) and `INBOUND_EMAIL_SECRET` (the secret). `SUPABASE_SERVICE_ROLE_KEY` must be set too. Redeploy.
+1. Sign up at https://resend.com. Go to **Emails → Receiving** and copy your receiving domain (`<id>.resend.app`). Resend creates it for you; no DNS needed.
+2. **API Keys → Create API key** with **Full access** (reading received emails needs it). Copy it.
+3. **Webhooks → Add webhook:**
+   - **Endpoint URL:** `https://<your-app>.vercel.app/api/inbound/email`
+   - **Events:** `email.received`
+   - Save, then copy the **Signing secret** (`whsec_…`).
+4. In Vercel, add these, then redeploy:
+   - `INBOUND_EMAIL_ADDRESS`: `inbox@<id>.resend.app`
+   - `RESEND_API_KEY`: the key from step 2
+   - `RESEND_WEBHOOK_SECRET`: the signing secret from step 3
+   - `SUPABASE_SERVICE_ROLE_KEY` must be set too.
 5. In the app: **Account → Connections → Create my forwarding address**. Forward a client email to it; within a few seconds it appears in **Projects**.
+
+If nothing arrives, open the webhook in Resend and look at its deliveries:
+
+| Response | Meaning |
+| --- | --- |
+| 200 | Worked. If there's no project, the email was ignored (for example, sent without your `+token` part). |
+| 401 | `RESEND_WEBHOOK_SECRET` doesn't match the webhook's signing secret. |
+| 404 | The Vercel variables aren't set, or you haven't redeployed. |
+| 500 | The API key can't read received emails (use Full access), or Supabase isn't set up. |
 
 Notes:
 - **Thread matching:** replies are matched to a project by the email thread (`In-Reply-To`), then by subject within 60 days.
 - **Rate limit:** 30 emails an hour per user.
-- **Other providers:** any provider that can post JSON works. Send `{ "to", "from", "subject", "text", "messageId", "inReplyTo" }` to the same URL.
-- **Using your own domain:** Postmark's inbound domain forwarding works too, with `INBOUND_EMAIL_ADDRESS` set to your domain's address.
+- **Other providers:** Postmark inbound (with `INBOUND_EMAIL_SECRET` and `?key=` on the webhook URL) and any service that posts `{ "to", "from", "subject", "text", "messageId", "inReplyTo" }` work too.
 
 ### 7. Notion
 
@@ -395,7 +407,7 @@ app/
   api/briefs/[id]/team|notes|notion   team invites, the project timeline, send to Notion
   api/invites/accept/       join a project (checked by the database)
   api/call/transcribe/      one ~10 s audio chunk -> text (never stored)
-  api/inbound/email/        inbound email webhook (Postmark or generic JSON)
+  api/inbound/email/        inbound email webhook (Resend, Postmark or generic JSON)
   api/inbox/, api/integrations/  the private email address, Notion OAuth and pages
 proxy.ts                    session refresh and protected routes (Next 16's replacement for middleware)
 components/
@@ -418,6 +430,7 @@ lib/
   persist*.ts, share.ts     database mapping, Zod schemas, share slugs
   call.ts, audio.ts, transcribe.ts   live call logic, WAV encoding, speech-to-text
   inbound-email.ts          parse inbound emails, strip quotes and forwarded headers
+  resend-inbound.ts         verify Resend webhooks and fetch the received email
   notion.ts, notion-api.ts  project -> Notion blocks; Notion OAuth and API
   notes.ts, team.ts         project timeline and team invites
   eval.ts                   accuracy scorer for the labelled test set
@@ -451,7 +464,7 @@ An accuracy scorecard (`tests/eval.test.ts`) runs 52 labelled client messages co
 - **Secret key:** used only on the server, for three things: deleting an account, the inbound email webhook (which has no user session), and Notion tokens. Every use is scoped to a user id the server has verified.
 - **Teams:** the database decides who sees a project. Invite links are stored only as a SHA-256 hash, expire after 14 days, work once, and only for the invited email. A teammate can't change the owner, the public link, or delete the project.
 - **Calls:** audio goes to the speech model in ~10-second WAV pieces and is never stored or logged; silent pieces aren't sent at all. Transcription is rate-limited.
-- **Emails:** the webhook needs a secret, ignores unknown addresses, is rate-limited per user, and never logs email contents.
+- **Emails:** the webhook needs a Resend signature (or a shared secret), ignores unknown addresses, is rate-limited per user, and never logs email contents.
 - **Headers:** `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy, camera off, and the microphone and screen capture allowed only on this site (for calls).
 - **The AI:**
   - It only proposes findings; the server checks every quote against the message.
@@ -485,7 +498,7 @@ Two problems with any AI reading a client message: it puts things in the wrong c
 - **Guests:** nothing is saved, so refreshing clears your edits. Sign in to keep a project.
 - **Email links** must be opened in the same browser that requested them.
 - **Calls:** the transcript runs about 10 seconds behind, and the project is re-checked about every 40 seconds. Without the meeting tab (microphone only), it can't tell who is speaking. The meeting needs to run in a browser tab, except on Windows, where you can share the whole screen with system audio.
-- **Emails** arrive through Postmark (or another inbound provider), so they need a deployed site. Replies are drafted in your own email app; BriefReady doesn't send email for you.
+- **Emails** arrive through Resend (or another inbound provider), so they need a deployed site. Replies are drafted in your own email app; BriefReady doesn't send email for you.
 - **Notion:** each export creates a new page; it doesn't update an older one.
 
 ## Disclosures
@@ -499,7 +512,7 @@ Two problems with any AI reading a client message: it puts things in the wrong c
   - Vercel: hosting
   - Upstash: optional rate limiting
   - Resend or Gmail: optional SMTP
-  - Postmark: optional inbound email
+  - Resend: optional inbound email (Postmark also supported)
   - Notion API: optional export
   - Google Fonts via `next/font`: Newsreader, Geist, Caveat
 - **Open-source libraries:** listed in [`package.json`](package.json).

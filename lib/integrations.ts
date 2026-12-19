@@ -8,7 +8,9 @@ export type IntegrationsStatus = {
 };
 
 export function emailInboxConfigured(): boolean {
-  return Boolean(process.env.INBOUND_EMAIL_ADDRESS && process.env.INBOUND_EMAIL_SECRET && getAdminClient());
+  // Either a shared secret (Postmark or a generic JSON sender) or a signed Resend webhook.
+  const resend = Boolean(process.env.RESEND_API_KEY && process.env.RESEND_WEBHOOK_SECRET);
+  return Boolean(process.env.INBOUND_EMAIL_ADDRESS && (process.env.INBOUND_EMAIL_SECRET || resend) && getAdminClient());
 }
 
 // Server-side access to the integrations table (tokens never reach the browser).

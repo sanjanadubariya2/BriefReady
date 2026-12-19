@@ -6,6 +6,7 @@ import { agendaFrom, callAnalysisText, callSummary, clientSpeech, formatClock, m
 import { appendReply, appendTurn, splitConversation } from "@/lib/changes";
 import {
   extractClientText,
+  fromResendEmail,
   hashOfAddress,
   inboxAddress,
   normalizeSubject,
@@ -82,6 +83,30 @@ describe("inbound email", () => {
     const raw = "Yes, launch on 20 Jan works.\n\n-- \nRavi\n\nOn Mon, 14 Dec 2026, Me <me@studio.com> wrote:\n> When do you need it?";
     expect(extractClientText(raw).text).toBe("Yes, launch on 20 Jan works.");
     expect(normalizeSubject("Re: FWD: Website redesign")).toBe("website redesign");
+  });
+
+  it("reads a Resend received email", () => {
+    const e = fromResendEmail({
+      to: ["someone-else@example.com"],
+      received_for: [`inbox+${TOKEN}@brief.resend.app`],
+      from: '"Riya Shah" <Riya@SweetCrumbs.in>',
+      subject: "Re: Website quote",
+      text: null,
+      html: "<p>Launch on 20 Jan.</p><p>Budget 40k.</p>",
+      headers: { "Message-ID": "<m2@mail.gmail.com>", "In-Reply-To": "<m1@mail.gmail.com>" },
+      message_id: "<m2@mail.gmail.com>",
+    });
+    expect(e).toMatchObject({
+      token: TOKEN,
+      projectRef: null,
+      from: "riya@sweetcrumbs.in",
+      fromName: "Riya Shah",
+      subject: "Re: Website quote",
+      messageId: "<m2@mail.gmail.com>",
+      refs: ["<m1@mail.gmail.com>"],
+    });
+    expect(e?.text).toContain("Launch on 20 Jan.");
+    expect(fromResendEmail({ to: ["x@y.z"], text: "  ", html: null })).toBeNull();
   });
 });
 

@@ -113,6 +113,49 @@ export function parseInbound(body: unknown): InboundEmail | null {
   };
 }
 
+/** The parts of a Resend received email (emails.receiving.get) that we use. */
+export type ResendReceivedEmail = {
+  to?: string[] | null;
+  received_for?: string[] | null;
+  from?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  html?: string | null;
+  headers?: Record<string, string> | null;
+  message_id?: string | null;
+};
+
+/** "Riya <riya@x.in>" -> { email, name }. */
+function splitAddress(v: string | null | undefined): { email: string | null; name: string | null } {
+  const s = (v ?? "").trim();
+  const m = /^\s*"?([^"<]*?)"?\s*<([^<>\s]+)>\s*$/.exec(s);
+  if (m) return { email: m[2].toLowerCase(), name: m[1].trim() || null };
+  return { email: s ? s.toLowerCase() : null, name: null };
+}
+
+/** Map a Resend received email to the same shape as the other providers. */
+export function fromResendEmail(e: ResendReceivedEmail): InboundEmail | null {
+  const recipients = [...(e.received_for ?? []), ...(e.to ?? [])];
+  let parts: { token: string | null; projectRef: string | null } = { token: null, projectRef: null };
+  for (const r of recipients) {
+    parts = parseMailboxHash(hashOfAddress(r));
+    if (parts.token) break;
+  }
+  const text = e.text?.trim() ? e.text : htmlToText(e.html ?? "");
+  if (!text.trim()) return null;
+  const headers = Object.fromEntries(Object.entries(e.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+  const from = splitAddress(e.from);
+  return {
+    ...parts,
+    from: from.email,
+    fromName: from.name,
+    subject: e.subject ?? "",
+    text,
+    messageId: ids(e.message_id ?? headers["message-id"] ?? null)[0] ?? null,
+    refs: [...ids(headers["in-reply-to"] ?? null), ...ids(headers["references"] ?? null)],
+  };
+}
+
 /** Very small HTML-to-text for emails without a text part. */
 export function htmlToText(html: string): string {
   return html

@@ -7,11 +7,12 @@ import { extractClientText, INBOX_TOKEN, normalizeSubject, parseInbound, type In
 import { emailInboxConfigured } from "@/lib/integrations";
 import { DETAIL_COLUMNS, editsFromResult, fromRow, toInsertRow, type BriefRow } from "@/lib/persist";
 import { checkLimit } from "@/lib/ratelimit";
+import { isResendWebhook, readResendWebhook, resendInboundConfigured } from "@/lib/resend-inbound";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { parseWorkProfile } from "@/lib/work-profile";
 
-// Inbound email webhook (Postmark inbound, or any service that posts the generic JSON shape
-// in lib/inbound-email.ts). An email to someone's private address (…+<token>@…) either
+// Inbound email webhook: Resend receiving (signed email.received events), Postmark inbound,
+// or any service that posts the generic JSON shape in lib/inbound-email.ts. An email to someone's private address (…+<token>@…) either
 // continues a project (same thread, or "+token.<project>") or starts a new one.
 // Never logs email contents. Always answers 200 for emails it ignores, so the provider
 // doesn't retry them.
@@ -39,18 +40,34 @@ function authorised(req: Request): boolean {
 
 export async function POST(req: Request) {
   if (!emailInboxConfigured()) return new Response("Not found", { status: 404 });
-  if (!authorised(req)) return new Response("Unauthorized", { status: 401 });
+  const viaResend = isResendWebhook(req) && resendInboundConfigured();
+  if (!viaResend && !authorised(req)) return new Response("Unauthorized", { status: 401 });
   const admin = getAdminClient()!;
 
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY_BYTES) return ok({ ignored: "too_large" });
   let email: InboundEmail | null = null;
+  let raw: string;
   try {
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return ok({ ignored: "too_large" });
-    email = parseInbound(JSON.parse(raw));
+    raw = await req.text();
   } catch {
     return ok({ ignored: "unparsed" });
+  }
+  if (raw.length > MAX_BODY_BYTES) return ok({ ignored: "too_large" });
+
+  if (viaResend) {
+    // The signature is the authentication; the body is then fetched from Resend.
+    const read = await readResendWebhook(raw, req);
+    if (read.status === "invalid") return new Response("Unauthorized", { status: 401 });
+    if (read.status === "error") return new Response("Error", { status: 500 });
+    if (read.status === "ignored") return ok({ ignored: read.reason });
+    email = read.email;
+  } else {
+    try {
+      email = parseInbound(JSON.parse(raw));
+    } catch {
+      return ok({ ignored: "unparsed" });
+    }
   }
   if (!email?.token || !INBOX_TOKEN.test(email.token)) return ok({ ignored: "no_inbox" });
 
