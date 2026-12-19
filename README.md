@@ -223,6 +223,7 @@ Do them in this order. Steps 2 to 4 and 6 to 7 need accounts (Supabase). The app
    1. `supabase/migrations/20261211000000_accounts.sql`: tables, Row Level Security and share links
    2. `supabase/migrations/20261213000000_work_profile.sql`: onboarding answers
    3. `supabase/migrations/20261219000000_team_notes_integrations.sql`: team members and invites, project notes, email inbox and Notion connection, longer conversations
+   4. `supabase/migrations/20261220000000_api_grants.sql`: table privileges for signed-in users and the server. New Supabase projects need it, or every signed-in page fails with "permission denied"
 3. **Project Settings → API Keys:** copy the Project URL, the **publishable** key and the **secret** key into `.env.local`:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
