@@ -113,6 +113,44 @@ describe("inbound email", () => {
   });
 });
 
+describe("sending an approved reply (MIME)", async () => {
+  const { buildMime, encodeHeader, toBase64Url } = await import("@/lib/mime");
+  const parse = (mime: string) => {
+    const [head, body] = mime.split("\r\n\r\n");
+    const headers = Object.fromEntries(head.split("\r\n").map((l) => [l.slice(0, l.indexOf(":")), l.slice(l.indexOf(":") + 2)]));
+    return { headers, body: Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8") };
+  };
+
+  it("replies in the client's thread", () => {
+    const m = parse(
+      buildMime({
+        from: "me@gmail.com",
+        to: "riya@sweetcrumbs.in",
+        subject: "Re: Website quote",
+        body: "Hi Riya,\n1. Budget?\n2. Launch date?",
+        inReplyTo: "<m2@mail.gmail.com>",
+        references: ["<m1@mail.gmail.com>", "<m2@mail.gmail.com>"],
+      }),
+    );
+    expect(m.headers).toMatchObject({
+      From: "me@gmail.com",
+      To: "riya@sweetcrumbs.in",
+      Subject: "Re: Website quote",
+      "In-Reply-To": "<m2@mail.gmail.com>",
+      References: "<m1@mail.gmail.com> <m2@mail.gmail.com>",
+    });
+    expect(m.body).toBe("Hi Riya,\r\n1. Budget?\r\n2. Launch date?");
+  });
+
+  it("can't be tricked into extra headers, and encodes non-English subjects", () => {
+    const mime = buildMime({ from: "me@gmail.com", to: "a@b.co\r\nBcc: evil@x.com", subject: "Hi\r\nBcc: evil@x.com", body: "x", inReplyTo: "not an id" });
+    expect(mime.split("\r\n\r\n")[0]).not.toMatch(/^Bcc:/m);
+    expect(mime).not.toMatch(/In-Reply-To/);
+    expect(encodeHeader("₹30k ka quote")).toBe(`=?UTF-8?B?${Buffer.from("₹30k ka quote").toString("base64")}?=`);
+    expect(toBase64Url("a?b>c")).not.toMatch(/[+/=]/);
+  });
+});
+
 describe("reply links", async () => {
   const { gmailLink, outlookLink } = await import("@/lib/reply");
   it("opens a filled-in reply in Gmail and Outlook", () => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { MAX_PROJECT_CHARS } from "@/lib/analyze-limits";
 import { appendReply, diffItems, type Change } from "@/lib/changes";
 import type { ProjectNote } from "@/lib/notes";
@@ -14,7 +14,9 @@ import { useWorkProfile } from "./useWorkProfile";
 import { ErrorState, PageSkeleton } from "./PageShell";
 import { ResultView } from "./ResultView";
 import { SaveControl } from "./SaveControl";
+import type { IntegrationsStatus } from "@/lib/integrations";
 import { NotionButton } from "./project/NotionButton";
+import { PendingUpdate, type ProposedUpdate } from "./project/PendingUpdate";
 import { ProjectTimeline } from "./project/ProjectTimeline";
 import { TeamPanel } from "./project/TeamPanel";
 import { SharePanel } from "./SharePanel";
@@ -22,6 +24,7 @@ import { editsOf, initialState, reducer } from "./state";
 import { Toast, useToast } from "./Toast";
 import { useSavedBrief } from "./useSavedBrief";
 import { ClientReplyPanel, WhatChanged } from "./workspace/ClientReply";
+import type { SendEmail } from "./workspace/ReplyComposer";
 
 type Load =
   | { kind: "loading" }
@@ -50,6 +53,8 @@ export function BriefPageView() {
   const [team, setTeam] = useState<TeamState | null>(null);
   const [notesKey, setNotesKey] = useState(0);
   const [replyEmail, setReplyEmail] = useState<{ to: string | null; subject: string } | null>(null);
+  const [gmail, setGmail] = useState<IntegrationsStatus["gmail"] | null>(null);
+  const [pending, setPending] = useState<ProposedUpdate | null>(null);
   const isOwner = team?.role !== "member";
 
   const edits = useMemo(() => editsOf(state), [state]);
@@ -80,6 +85,11 @@ export function BriefPageView() {
           .then((r) => (r.ok ? (r.json() as Promise<TeamState>) : null))
           .then((t) => t && setTeam(t))
           .catch(() => {});
+        // Whether replies can be sent from a connected Gmail.
+        fetch("/api/integrations", { signal: controller.signal })
+          .then((r) => (r.ok ? (r.json() as Promise<IntegrationsStatus>) : null))
+          .then((s) => s && setGmail(s.gmail))
+          .catch(() => {});
       })
       .catch((e: unknown) => {
         if ((e as Error).name !== "AbortError") setLoad({ kind: "error" });
@@ -94,6 +104,62 @@ export function BriefPageView() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [state.dirty]);
+
+  /** A client email waiting for review (checked on load and whenever the timeline refreshes). */
+  const loadPending = useCallback(() => {
+    fetch(`/api/briefs/${id}/updates`, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ update: ProposedUpdate | null }>) : null))
+      .then((d) => d && setPending(d.update))
+      .catch(() => {});
+  }, [id]);
+
+  const resolvePending = async (action: "apply" | "dismiss") => {
+    if (!pending || !state.result) return;
+    const before = state.result.items;
+    if (action === "apply") await saver.flush();
+    const res = await fetch(`/api/briefs/${id}/updates/${pending.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok) {
+      showToast(data?.message ?? "Couldn't update the project. Try again.");
+      if (res?.status === 409) setPending(null);
+      return;
+    }
+    setPending(null);
+    if (action === "dismiss") {
+      showToast("Update dismissed. The email stays on the timeline.");
+      return;
+    }
+    const row = data.brief as BriefRow;
+    const next = fromRow(row);
+    dispatch({ type: "load", result: next.result, edits: next.edits });
+    adopt(row.id, next.result, next.edits);
+    setReplyUi({ kind: "changes", changes: diffItems(before, next.result.items) });
+    setNotesKey((k) => k + 1);
+  };
+
+  const sendEmail: SendEmail | undefined = gmail?.available
+    ? {
+        from: gmail.connected ? gmail.email : null,
+        send: async (m) => {
+          const res = await fetch(`/api/briefs/${id}/send`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(m),
+          }).catch(() => null);
+          if (res?.ok) {
+            setNotesKey((k) => k + 1);
+            return null;
+          }
+          const data = await res?.json().catch(() => null);
+          if (data?.error === "gmail_not_connected" || data?.error === "gmail_reconnect") setGmail((g) => (g ? { ...g, connected: false, email: null } : g));
+          return data?.message ?? "Couldn't send. Check your connection and try again.";
+        },
+      }
+    : undefined;
 
   /** The client answered: re-read the whole conversation and keep it on this project. */
   const clientReplied = async (reply: string) => {
@@ -198,8 +264,16 @@ export function BriefPageView() {
           showToast={showToast}
           onClientReply={() => setReplyUi({ kind: "open", busy: false, error: null })}
           replyEmail={replyEmail}
+          sendEmail={sendEmail}
           banner={
-            replyUi.kind === "open" ? (
+            replyUi.kind === "closed" && pending ? (
+              <PendingUpdate
+                update={pending}
+                currentItems={state.result.items}
+                onApply={() => resolvePending("apply")}
+                onDismiss={() => resolvePending("dismiss")}
+              />
+            ) : replyUi.kind === "open" ? (
               <ClientReplyPanel
                 busy={replyUi.busy}
                 error={replyUi.error}
@@ -256,6 +330,7 @@ export function BriefPageView() {
           refreshKey={notesKey}
           showToast={showToast}
           onNotes={(notes: ProjectNote[]) => {
+            loadPending();
             const last = [...notes].reverse().find((n) => n.kind === "email");
             const meta = (last?.meta ?? {}) as { from?: string; subject?: string };
             setReplyEmail(last ? { to: meta.from ?? null, subject: meta.subject ?? "" } : null);

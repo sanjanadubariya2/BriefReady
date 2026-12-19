@@ -12,7 +12,7 @@ import type { Action, State } from "./state";
 import { StatusBadge } from "./StatusBadge";
 import { FlagsPanel } from "./workspace/FlagsPanel";
 import { ReadinessMeter } from "./workspace/ReadinessMeter";
-import { ReplyComposer } from "./workspace/ReplyComposer";
+import { ReplyComposer, type SendEmail } from "./workspace/ReplyComposer";
 import { ScopeSheet } from "./workspace/ScopeSheet";
 
 type Tab = "review" | "reply" | "brief" | "checklist";
@@ -35,6 +35,7 @@ export function ResultView({
   onClientReply,
   defaultChannel,
   replyEmail,
+  sendEmail,
 }: {
   state: State;
   dispatch: Dispatch<Action>;
@@ -50,6 +51,8 @@ export function ResultView({
   defaultChannel?: Channel;
   /** The client's last email on a saved project, so the reply can go to the same thread. */
   replyEmail?: { to: string | null; subject: string } | null;
+  /** Send approved replies from the connected Gmail (saved projects only). */
+  sendEmail?: SendEmail;
 }) {
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<Tab>("review");
@@ -244,6 +247,7 @@ export function ResultView({
                       title={state.title}
                       defaultChannel={replyEmail?.to ? "email" : defaultChannel}
                       replyEmail={replyEmail}
+                      sendEmail={sendEmail}
                       showToast={showToast}
                     />
                     <details className="group rounded-3xl border border-line bg-sheet">

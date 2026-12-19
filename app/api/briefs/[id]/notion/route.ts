@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { errors, isUuid, json, logDbError, readJson, requireUserForWrite } from "@/lib/api";
-import { deleteNotion, getNotion } from "@/lib/integrations";
-import { createProjectPage, NotionError } from "@/lib/notion-api";
+import { errors, isUuid, json, logDbError, readJson, requireUser, requireUserForWrite } from "@/lib/api";
+import { deleteNotion, getNotion, getNotionPage, saveNotionPage } from "@/lib/integrations";
+import { NotionError, syncProjectPage } from "@/lib/notion-api";
+import { compactId } from "@/lib/notion";
 import { NOTE_COLUMNS, type ProjectNote } from "@/lib/notes";
 import { DETAIL_COLUMNS, fromRow, type BriefRow } from "@/lib/persist";
 import { checkLimit } from "@/lib/ratelimit";
@@ -10,8 +11,24 @@ export const maxDuration = 30;
 
 const bodySchema = z.object({ parentId: z.string().regex(/^[0-9a-f]{32}$/).optional() });
 
-// POST /api/briefs/:id/notion { parentId? } -> create a Notion page with the brief, questions,
-// conversation and team notes, under the chosen page (or the saved default).
+// GET /api/briefs/:id/notion -> whether this project already has your Notion page.
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const auth = await requireUser();
+  if ("response" in auth) return auth.response;
+  if (!isUuid(id)) return errors.notFound();
+  try {
+    const page = await getNotionPage(auth.ctx.userId, id);
+    return json({ synced: Boolean(page), url: page?.url ?? null, syncedAt: page?.synced_at ?? null });
+  } catch (err) {
+    logDbError("read notion page", err as { code?: string });
+    return json({ synced: false, url: null, syncedAt: null });
+  }
+}
+
+// POST /api/briefs/:id/notion { parentId? } -> sync the brief, questions, conversation and
+// team notes to Notion. The first sync creates a page under the chosen destination; later
+// syncs update that same page, so there are never duplicates.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const auth = await requireUserForWrite();
@@ -29,7 +46,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const row = await getNotion(userId);
     if (!row) return json({ error: "notion_not_connected", message: "Connect Notion in your account first." }, 409);
-    const parentId = parsed.data.parentId ?? row.default_parent_id;
+    const existing = await getNotionPage(userId, id);
+    const parentId = parsed.data.parentId ?? (existing ? compactId(existing.parent_id) : null) ?? row.default_parent_id;
     if (!parentId) return json({ error: "notion_no_page", message: "Choose a Notion page to put projects under." }, 409);
 
     // RLS: owners and members can read the project and its notes.
@@ -42,21 +60,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const { result, edits } = fromRow(brief as BriefRow);
     const origin = new URL(req.url).origin;
-    const page = await createProjectPage(row.access_token, parentId, {
-      result,
-      edits,
-      notes: (notes ?? []) as ProjectNote[],
-      url: `${origin}/briefs/${id}`,
-    });
+    const page = await syncProjectPage(
+      row.access_token,
+      parentId,
+      { result, edits, notes: (notes ?? []) as ProjectNote[], url: `${origin}/briefs/${id}` },
+      existing ? { pageId: existing.page_id, parentId: existing.parent_id } : null,
+    );
+    await saveNotionPage(userId, id, { page_id: compactId(page.id), parent_id: compactId(parentId), url: page.url });
     await supabase.from("project_notes").insert({
       brief_id: id,
       author_id: userId,
       author_name: email,
       kind: "export",
-      body: "Sent the project to Notion.",
-      meta: { url: page.url },
+      body: page.updated ? "Updated the project's Notion page." : "Sent the project to Notion.",
+      meta: { url: page.url, updated: page.updated },
     });
-    return json({ url: page.url });
+    return json({ url: page.url, updated: page.updated });
   } catch (err) {
     if (err instanceof NotionError) {
       if (err.status === 401) {

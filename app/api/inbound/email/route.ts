@@ -12,8 +12,10 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { parseWorkProfile } from "@/lib/work-profile";
 
 // Inbound email webhook: Resend receiving (signed email.received events), Postmark inbound,
-// or any service that posts the generic JSON shape in lib/inbound-email.ts. An email to someone's private address (…+<token>@…) either
-// continues a project (same thread, or "+token.<project>") or starts a new one.
+// or any service that posts the generic JSON shape in lib/inbound-email.ts.
+// An email to someone's private address (…+<token>@…) either continues a project (same
+// thread, or "+token.<project>") or starts a new one. A continuing email is saved with a
+// proposed update, which changes the project only after someone on it approves it.
 // Never logs email contents. Always answers 200 for emails it ignores, so the provider
 // doesn't retry them.
 
@@ -106,18 +108,30 @@ export async function POST(req: Request) {
       const { data: row, error } = await admin.from("briefs").select(DETAIL_COLUMNS).eq("id", briefId).maybeSingle();
       if (error) throw error;
       if (row) {
+        // Don't change the project yet: propose the update and let someone on it approve it.
+        // Several emails in a row build on the newest proposal, which replaces the older one.
         const current = fromRow(row as BriefRow);
-        const combined = appendTurn(current.result.originalText, "email", text);
-        let analysed = false;
-        if (combined.length <= MAX_PROJECT_CHARS) {
+        const { data: pending } = await admin
+          .from("project_updates")
+          .select("id,original_text")
+          .eq("brief_id", briefId)
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const combined = appendTurn((pending?.original_text as string | undefined) ?? current.result.originalText, "email", text);
+        const fits = combined.length <= MAX_PROJECT_CHARS;
+        const noteId = await addEmailNote(admin, briefId, sender, text, { ...noteMeta, analysed: fits, proposed: fits });
+        if (fits) {
           const result = await analyze(combined, { projectType: current.result.projectType, profile: workProfile });
-          const edits = { ...editsFromResult(result), title: current.edits.title };
-          const { error: uErr } = await admin.from("briefs").update(toInsertRow(result, edits)).eq("id", briefId);
-          if (uErr) throw uErr;
-          analysed = true;
+          const { original_text, result: stored } = toInsertRow(result, editsFromResult(result));
+          const { error: pErr } = await admin
+            .from("project_updates")
+            .insert({ brief_id: briefId, note_id: noteId, source: "email", original_text, result: stored });
+          if (pErr) throw pErr;
+          if (pending) await admin.from("project_updates").update({ status: "superseded", resolved_at: new Date().toISOString() }).eq("id", pending.id);
         }
-        await addEmailNote(admin, briefId, sender, text, { ...noteMeta, analysed });
-        return ok({ ok: true, briefId, added: "email" });
+        return ok({ ok: true, briefId, added: fits ? "proposal" : "email" });
       }
     }
 
@@ -147,16 +161,20 @@ export async function POST(req: Request) {
 
 type Admin = NonNullable<ReturnType<typeof getAdminClient>>;
 
-async function addEmailNote(admin: Admin, briefId: string, sender: string | null, text: string, meta: Record<string, unknown>) {
-  const { error } = await admin.from("project_notes").insert({
-    brief_id: briefId,
-    author_id: null,
-    author_name: sender,
-    kind: "email",
-    body: text.slice(0, 40_000),
-    meta,
-  });
+async function addEmailNote(
+  admin: Admin,
+  briefId: string,
+  sender: string | null,
+  text: string,
+  meta: Record<string, unknown>,
+): Promise<string | null> {
+  const { data, error } = await admin
+    .from("project_notes")
+    .insert({ brief_id: briefId, author_id: null, author_name: sender, kind: "email", body: text.slice(0, 40_000), meta })
+    .select("id")
+    .single();
   if (error) logDbError("email note", error);
+  return (data?.id as string | undefined) ?? null;
 }
 
 /** Which of the user's projects this email continues, if any. */

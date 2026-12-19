@@ -1,6 +1,7 @@
 import { json, logDbError, requireUser } from "@/lib/api";
 import { inboxAddress } from "@/lib/inbound-email";
-import { emailInboxConfigured, getNotion, type IntegrationsStatus } from "@/lib/integrations";
+import { gmailConfigured } from "@/lib/gmail";
+import { emailInboxConfigured, getGmail, getNotion, type IntegrationsStatus } from "@/lib/integrations";
 import { notionConfigured } from "@/lib/notion-api";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { transcriptionConfigured } from "@/lib/transcribe";
@@ -27,5 +28,14 @@ export async function GET() {
     if (data?.inbox_token) address = inboxAddress(process.env.INBOUND_EMAIL_ADDRESS!, data.inbox_token);
   }
 
-  return json({ notion, email: { available: emailAvailable, address }, transcription: transcriptionConfigured() } satisfies IntegrationsStatus);
+  const gmailAvailable = gmailConfigured() && getAdminClient() !== null;
+  let gmail: IntegrationsStatus["gmail"] = { available: gmailAvailable, connected: false, email: null };
+  try {
+    const row = gmailAvailable ? await getGmail(userId) : null;
+    if (row?.account_email) gmail = { available: true, connected: true, email: row.account_email };
+  } catch (err) {
+    logDbError("read gmail", err as { code?: string });
+  }
+
+  return json({ notion, email: { available: emailAvailable, address }, gmail, transcription: transcriptionConfigured() } satisfies IntegrationsStatus);
 }

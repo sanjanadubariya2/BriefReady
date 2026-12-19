@@ -77,21 +77,79 @@ export async function listPages(token: string): Promise<{ id: string; title: str
     .map((p) => ({ id: compactId(p.id), title: pageTitle(p) }));
 }
 
-/** Create a page for the project under `parentId`, sending blocks in batches of 100. */
-export async function createProjectPage(token: string, parentId: string, project: NotionProject): Promise<{ id: string; url: string }> {
-  const [first = [], ...rest] = batches(buildNotionBlocks(project));
+type Block = Record<string, unknown>;
+
+/**
+ * BriefReady's content sits inside one container block (an original synced block, which
+ * shows its children inline). Re-syncing deletes that one block and writes a new one, so the
+ * page keeps its link, and anything people add below it in Notion is left alone.
+ */
+const container = (children: Block[]): Block => ({ object: "block", type: "synced_block", synced_block: { synced_from: null, children } });
+
+async function writeContent(token: string, pageId: string, blocks: Block[]): Promise<void> {
+  const [first = [], ...rest] = batches(blocks);
+  const res = await call<{ results: { id: string; type?: string }[] }>(`/blocks/${pageId}/children`, {
+    method: "PATCH",
+    token,
+    body: { children: [container(first)] },
+  });
+  // Appended at the end: the last synced block in the response is ours.
+  const containerId = [...res.results].reverse().find((b) => b.type === "synced_block")?.id;
+  if (!containerId) throw new NotionError(502, "no_container");
+  for (const children of rest) {
+    await call(`/blocks/${containerId}/children`, { method: "PATCH", token, body: { children } });
+  }
+}
+
+async function archivePage(token: string, pageId: string): Promise<void> {
+  await call(`/pages/${pageId}`, { method: "PATCH", token, body: { archived: true } }).catch(() => {});
+}
+
+type ExistingPage = { pageId: string; parentId: string };
+export type SyncResult = { id: string; url: string; updated: boolean };
+
+/**
+ * Create or update the project's page under `parentId`. One page per project: re-syncing
+ * replaces the content of the same page. Choosing a different destination moves it (the old
+ * page goes to Notion's trash), so there is never a duplicate.
+ */
+export async function syncProjectPage(token: string, parentId: string, project: NotionProject, existing: ExistingPage | null): Promise<SyncResult> {
+  const blocks = buildNotionBlocks(project) as Block[];
+  const title = { title: { title: [{ type: "text", text: { content: notionTitle(project) } }] } };
+
+  if (existing && compactId(existing.parentId) !== compactId(parentId)) {
+    await archivePage(token, existing.pageId);
+  } else if (existing) {
+    type Page = { id: string; url: string; archived?: boolean; in_trash?: boolean };
+    const page = await call<Page>(`/pages/${existing.pageId}`, { method: "GET", token }).catch((e: unknown) => {
+      if (e instanceof NotionError && (e.status === 404 || e.status === 400 || e.status === 403)) return null; // deleted or unshared
+      throw e;
+    });
+    if (page && !page.archived && !page.in_trash) {
+      type Child = { id: string; type: string; synced_block?: { synced_from: unknown } };
+      const kids = await call<{ results: Child[] }>(`/blocks/${page.id}/children?page_size=100`, { method: "GET", token });
+      const ours = kids.results.filter((b) => b.type === "synced_block" && !b.synced_block?.synced_from);
+      if (ours.length) {
+        await call(`/pages/${page.id}`, { method: "PATCH", token, body: { properties: title } });
+        for (const b of ours) await call(`/blocks/${b.id}`, { method: "DELETE", token });
+        await writeContent(token, page.id, blocks);
+        return { id: page.id, url: page.url, updated: true };
+      }
+      // A page from before syncing existed: replace it rather than leave two.
+      await archivePage(token, page.id);
+    }
+  }
+
   const page = await call<{ id: string; url: string }>("/pages", {
     method: "POST",
     token,
-    body: {
-      parent: { page_id: parentId },
-      icon: { type: "emoji", emoji: "📋" },
-      properties: { title: { title: [{ type: "text", text: { content: notionTitle(project) } }] } },
-      children: first,
-    },
+    body: { parent: { page_id: parentId }, icon: { type: "emoji", emoji: "📋" }, properties: title },
   });
-  for (const children of rest) {
-    await call(`/blocks/${page.id}/children`, { method: "PATCH", token, body: { children } });
+  try {
+    await writeContent(token, page.id, blocks);
+  } catch (e) {
+    await archivePage(token, page.id); // don't leave an empty page behind
+    throw e;
   }
-  return { id: page.id, url: page.url };
+  return { id: page.id, url: page.url, updated: false };
 }

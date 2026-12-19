@@ -14,15 +14,25 @@ const NOTION_MESSAGES: Record<string, string> = {
   unavailable: "Notion isn't set up on this server yet.",
 };
 
-/** Account page: the private email forwarding address and the Notion connection. */
+const GMAIL_MESSAGES: Record<string, string> = {
+  connected: "Gmail is connected. You can send approved replies from your projects.",
+  cancelled: "Gmail wasn't connected.",
+  scope: "Gmail wasn't connected: BriefReady needs the permission to send email. Try again and leave it ticked.",
+  error: "Couldn't connect Gmail. Try again.",
+  unavailable: "Sending from Gmail isn't set up on this server yet.",
+};
+
+/** Account page: incoming client emails, sending from Gmail, Notion, and calls. */
 export function ConnectionsCard({ showToast }: { showToast: (m: string) => void }) {
   const [status, setStatus] = useState<IntegrationsStatus | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pages, setPages] = useState<Page[] | null>(null);
   const [notice] = useState(() => {
-    const k = new URLSearchParams(window.location.search).get("notion");
-    return k ? (NOTION_MESSAGES[k] ?? null) : null;
+    const q = new URLSearchParams(window.location.search);
+    const n = q.get("notion");
+    const g = q.get("gmail");
+    return (n && NOTION_MESSAGES[n]) || (g && GMAIL_MESSAGES[g]) || null;
   });
 
   useEffect(() => {
@@ -46,6 +56,21 @@ export function ConnectionsCard({ showToast }: { showToast: (m: string) => void 
       else showToast("Forwarding address turned off");
     } catch (e) {
       showToast((e as Error).message || "Couldn't update the address.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disconnectGmail = async () => {
+    if (!status) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/integrations/gmail", { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setStatus({ ...status, gmail: { ...status.gmail, connected: false, email: null } });
+      showToast("Gmail disconnected and access revoked");
+    } catch {
+      showToast("Couldn't disconnect Gmail. Try again.");
     } finally {
       setBusy(false);
     }
@@ -105,7 +130,8 @@ export function ConnectionsCard({ showToast }: { showToast: (m: string) => void 
               <>
                 <p className="mt-1 text-sm text-ink-2">
                   Forward a client&apos;s email to this address, or add a filter in Gmail or Outlook that forwards their emails. A new
-                  email starts a project; replies in the same thread are added to it and the project is re-checked.
+                  email starts a project. A reply in the same thread goes to that project, with the proposed changes waiting for your
+                  approval.
                 </p>
                 <div className="mt-3 flex gap-2">
                   <input
@@ -140,6 +166,34 @@ export function ConnectionsCard({ showToast }: { showToast: (m: string) => void 
             )}
           </div>
 
+          {/* Gmail: sending */}
+          <div className="py-5">
+            <p className="font-medium">Send replies from Gmail</p>
+            {!status.gmail.available ? (
+              <p className="mt-1 text-sm text-ink-3">Sending from Gmail isn&apos;t set up on this server yet.</p>
+            ) : !status.gmail.connected ? (
+              <>
+                <p className="mt-1 text-sm text-ink-2">
+                  Send the replies you approve straight from a project, in the client&apos;s email thread. BriefReady asks only for
+                  permission to send: it can&apos;t read, search or delete your email.
+                </p>
+                <a href="/api/integrations/gmail/start" className={`${inkBtn} mt-3`}>
+                  Connect Gmail
+                </a>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-sm text-ink-2">
+                  Connected as <span className="font-medium text-ink">{status.gmail.email}</span>. Replies are sent only when you press
+                  Send, and appear in your Sent folder. Permission: send email only.
+                </p>
+                <button type="button" disabled={busy} onClick={() => void disconnectGmail()} className={`${lineBtn} mt-3 text-brick`}>
+                  Disconnect and revoke access
+                </button>
+              </>
+            )}
+          </div>
+
           {/* Notion */}
           <div className="py-5">
             <p className="font-medium">Notion</p>
@@ -147,7 +201,10 @@ export function ConnectionsCard({ showToast }: { showToast: (m: string) => void 
               <p className="mt-1 text-sm text-ink-3">Notion isn&apos;t set up on this server yet.</p>
             ) : !status.notion.connected ? (
               <>
-                <p className="mt-1 text-sm text-ink-2">Send a project to Notion as a page: brief, questions, conversation and team notes.</p>
+                <p className="mt-1 text-sm text-ink-2">
+                  Keep each project as a Notion page: brief, questions, conversation and team notes, updated in place when you sync
+                  again. BriefReady can only see the pages you choose to share with it.
+                </p>
                 <a href="/api/integrations/notion/start" className={`${inkBtn} mt-3`}>
                   Connect Notion
                 </a>

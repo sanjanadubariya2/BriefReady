@@ -69,8 +69,10 @@ export default function PrivacyPage() {
           save the call to a project.
         </p>
         <p className="mt-2">
-          <strong className="text-ink">Emails and Notion:</strong> emails you forward to your private address are saved to
-          your projects. Notion access is stored on the server, never in your browser, and you can disconnect it at any time.
+          <strong className="text-ink">Emails, Gmail and Notion:</strong> emails you forward to your private address are saved to
+          your projects, and their changes wait for your approval. If you connect Gmail, BriefReady can only send the replies you
+          approve; it can&apos;t read your inbox. Notion sees only the pages you share with it. Access tokens are stored on the
+          server, never in your browser, and you can disconnect either at any time (disconnecting Gmail revokes access at Google).
         </p>
         <p className="mt-2">
           <strong className="text-ink">Teams:</strong> people you invite to a project see its brief, conversation and notes.

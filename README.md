@@ -95,10 +95,18 @@ Every missing point also says *why* it matters, which helps students and new fre
 - **Afterwards:** save the call to the project. The settled points update the review, and the transcript and summary go on the project timeline.
 - **Consent:** the call only starts after you confirm everyone has been told. Audio is never stored.
 
-**Client emails and Notion** (Account → Connections)
-- **Your private address:** forward a client's email (or set a Gmail/Outlook filter) to it. A new email starts a project; a reply in the same thread is added to that project and the project is re-checked.
-- **Reply in the thread:** on a project with an email, **Reply in Gmail** (or Outlook) opens your reply to the client with "Re: <their subject>", ready to send.
-- **Send to Notion:** one click creates a Notion page with the review, questions, brief, deliverables, conversation and team notes.
+**Client emails, Gmail and Notion** (Account → Connections)
+- **Incoming email:** forward a client's email (or set a Gmail/Outlook filter) to your private address.
+  - A new email starts a project.
+  - A reply goes to the right project: matched by its email thread, then by subject.
+  - **You approve every change:** the reply's analysis waits as a proposal. A **New email** banner shows what it would settle, with **Apply update** or **Dismiss**. Nothing changes until someone on the project applies it.
+- **Send approved replies (Gmail):** connect Gmail with send-only permission. On the Reply tab, **Review and send** shows exactly what goes out and to whom.
+  - It's sent only when you press **Send**, from your own address, in the client's thread (`In-Reply-To`/`References`), and appears on the project timeline.
+  - Without Gmail connected, **Reply in Gmail** or **Outlook** opens the reply ready to send.
+- **Notion sync:** **Send to Notion** creates a page under the Notion page you choose, with the review, questions, brief, deliverables, conversation and team notes.
+  - Syncing again updates the **same page**, so there are never duplicates.
+  - **Change destination** moves it; the old page goes to Notion's trash.
+- **Disconnect:** Gmail (access is revoked at Google) and Notion each have a disconnect button. The forwarding address can be replaced or turned off.
 
 **Team projects**
 - **Invite by email:** the owner invites teammates from the **Team** button. The link works once, only for the invited email, for 14 days.
@@ -189,6 +197,7 @@ All variables are listed in [`.env.example`](.env.example).
 | `TRANSCRIBE_PROVIDER`, `TRANSCRIBE_MODEL` | No | Speech-to-text for calls. Uses your AI key: Gemini (`gemini-3.5-transcribe`), Groq (`whisper-large-v3-turbo`) or OpenAI (`gpt-4o-mini-transcribe`) |
 | `INBOUND_EMAIL_ADDRESS`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Client emails | Your Resend receiving address, API key and webhook signing secret. `INBOUND_EMAIL_SECRET` instead, for Postmark |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | Notion | From your Notion public integration. The redirect URI is optional |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Sending from Gmail | Your Google OAuth client (the same one as Google sign-in works). The redirect URI is optional |
 
 ---
 
@@ -204,6 +213,7 @@ Do them in this order. Steps 2 to 4 and 6 to 7 need accounts (Supabase). The app
 6. [Client emails (Resend)](#6-client-emails-resend)
 7. [Notion](#7-notion)
 8. [Live calls](#8-live-calls)
+9. [Sending from Gmail](#9-sending-from-gmail)
 
 ### 1. Gemini API key
 
@@ -224,6 +234,7 @@ Do them in this order. Steps 2 to 4 and 6 to 7 need accounts (Supabase). The app
    2. `supabase/migrations/20261213000000_work_profile.sql`: onboarding answers
    3. `supabase/migrations/20261219000000_team_notes_integrations.sql`: team members and invites, project notes, email inbox and Notion connection, longer conversations
    4. `supabase/migrations/20261220000000_api_grants.sql`: table privileges for signed-in users and the server. New Supabase projects need it, or every signed-in page fails with "permission denied"
+   5. `supabase/migrations/20261221000000_email_send_updates_notion_sync.sql`: Gmail connection, email updates waiting for approval, sent replies, and one Notion page per project
 3. **Project Settings → API Keys:** copy the Project URL, the **publishable** key and the **secret** key into `.env.local`:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
@@ -355,10 +366,10 @@ Notes:
 
 1. Go to https://www.notion.so/profile/integrations → **New integration** → type **Public**.
 2. **Redirect URIs:** `https://<your-app>.vercel.app/api/integrations/notion/callback` (and `http://localhost:3000/api/integrations/notion/callback` for local testing).
-3. **Capabilities:** Read content, Insert content. No user information is needed.
+3. **Capabilities:** Read content, Update content, Insert content. Choose **No user information**.
 4. Copy the **OAuth client ID** and **client secret** into Vercel as `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET`. Redeploy.
 5. In the app: **Account → Connections → Connect Notion**. Notion asks which pages to share: pick the page projects should go under (for example "Clients"). Then **Choose a page**.
-6. On any project, **Send to Notion** creates a page under it.
+6. On any project, **Send to Notion** creates a page under it. Later, **Update in Notion** refreshes the same page. **Change destination** moves it.
 
 Tokens are kept in a table the browser can't read, and used only by the server.
 
@@ -373,6 +384,21 @@ Tokens are kept in a table the browser can't read, and used only by the server.
   2. Confirm everyone has been told, then press **Start**.
   3. Choose the meeting tab and switch on **Also share tab audio**.
   4. Wear headphones.
+
+### 9. Sending from Gmail
+
+BriefReady asks for one Gmail permission, `gmail.send`. It can send the replies you approve; it can't read, search or delete email.
+
+1. **Google Cloud → APIs & Services → Library:** enable the **Gmail API** in the same project as your Google sign-in client.
+2. **OAuth consent screen → Data access → Add or remove scopes:** add `https://www.googleapis.com/auth/gmail.send`.
+3. **Credentials → your OAuth client → Authorized redirect URIs:** add `https://<your-app>.vercel.app/api/integrations/gmail/callback` (and `http://localhost:3000/api/integrations/gmail/callback` for local testing).
+4. In Vercel, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (the same values as in Supabase → Providers → Google). Redeploy.
+5. In the app: **Account → Connections → Connect Gmail**.
+
+`gmail.send` is a *sensitive* scope.
+- **Testing mode:** only the **test users** listed on the consent screen can connect.
+- **Production mode, before Google verifies the app:** people see "Google hasn't verified this app" and must choose **Advanced → Continue**.
+- **For judging:** add the judges' Gmail addresses as test users, or let them use **Reply in Gmail**, which needs no permission.
 
 ### Before you push
 
@@ -462,7 +488,13 @@ An accuracy scorecard (`tests/eval.test.ts`) runs 52 labelled client messages co
 - **Data access:** every table has Row Level Security, so users can only read or change their own rows. Signed-out visitors can't read the tables at all.
 - **Writes:** every write goes through a server route that checks the session, validates the body with Zod and size limits, and is rate-limited. Analysis is rate-limited too: 10 a minute and 100 a day per visitor.
 - **Share links:** 128-bit random slugs, read through a database function that never returns the owner's id or email.
-- **Secret key:** used only on the server, for three things: deleting an account, the inbound email webhook (which has no user session), and Notion tokens. Every use is scoped to a user id the server has verified.
+- **Secret key:** used only on the server, for deleting an account, the inbound email webhook (which has no user session), and the Gmail and Notion tokens. Every use is scoped to a user id the server has verified.
+- **Connected accounts:**
+  - **Least privilege:** Gmail is connected with `gmail.send` only, and Notion sees only the pages you share.
+  - **Tokens:** kept in a table the browser can't read. OAuth uses a one-time `state` cookie.
+  - **Disconnect:** disconnecting Gmail revokes the grant at Google.
+  - **Sending:** only after an explicit **Send** click. Addresses are validated and header values can't contain line breaks, so nothing can add a hidden recipient.
+- **Email updates:** a client email never changes a project by itself. Proposals are stored separately and can only be applied or dismissed, once, by people on the project.
 - **Teams:** the database decides who sees a project. Invite links are stored only as a SHA-256 hash, expire after 14 days, work once, and only for the invited email. A teammate can't change the owner, the public link, or delete the project.
 - **Calls:** audio goes to the speech model in ~10-second WAV pieces and is never stored or logged; silent pieces aren't sent at all. Transcription is rate-limited.
 - **Emails:** the webhook needs a Resend signature (or a shared secret), ignores unknown addresses, is rate-limited per user, and never logs email contents.
@@ -500,7 +532,8 @@ Two problems with any AI reading a client message: it puts things in the wrong c
 - **Email links** must be opened in the same browser that requested them.
 - **Calls:** the transcript runs about 10 seconds behind, and the project is re-checked about every 40 seconds. Without the meeting tab (microphone only), it can't tell who is speaking. The meeting needs to run in a browser tab, except on Windows, where you can share the whole screen with system audio.
 - **Emails** arrive through Resend (or another inbound provider), so they need a deployed site. Replies are drafted in your own email app; BriefReady doesn't send email for you.
-- **Notion:** each export creates a new page; it doesn't update an older one.
+- **Notion:** BriefReady's content sits in one block at the top of the page and is replaced on each sync. Anything you add below it in Notion stays.
+- **Gmail:** sending needs a Gmail or Google Workspace account. Until Google verifies the app, only test users can connect (see [Sending from Gmail](#9-sending-from-gmail)). Outlook is open-in-browser only.
 
 ## Disclosures
 
@@ -514,7 +547,8 @@ Two problems with any AI reading a client message: it puts things in the wrong c
   - Upstash: optional rate limiting
   - Resend or Gmail: optional SMTP
   - Resend: optional inbound email (Postmark also supported)
-  - Notion API: optional export
+  - Notion API: optional sync
+  - Gmail API: optional sending (`gmail.send` scope)
   - Google Fonts via `next/font`: Newsreader, Geist, Caveat
 - **Open-source libraries:** listed in [`package.json`](package.json).
 

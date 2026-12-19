@@ -13,6 +13,7 @@ const DOT: Record<NoteKind, string> = {
   call: "bg-marigold",
   note: "bg-line-2",
   export: "bg-ink-3",
+  sent: "bg-marigold",
 };
 
 /**
@@ -204,7 +205,17 @@ function Entry({
 
 function NoteBody({ note }: { note: ProjectNote }) {
   const [open, setOpen] = useState(false);
-  const meta = note.meta as { url?: string; settled?: string[]; open?: string[]; minutes?: number; subject?: string; analysed?: boolean };
+  const meta = note.meta as {
+    url?: string;
+    settled?: string[];
+    open?: string[];
+    minutes?: number;
+    subject?: string;
+    analysed?: boolean;
+    proposed?: boolean;
+    to?: string;
+    from?: string;
+  };
   if (note.kind === "export") {
     return (
       <p className="text-sm text-ink-2">
@@ -221,6 +232,12 @@ function NoteBody({ note }: { note: ProjectNote }) {
   return (
     <div className="text-sm text-ink-2">
       {note.kind === "email" && meta.subject && <p className="text-xs text-ink-3">Subject: {meta.subject}</p>}
+      {note.kind === "sent" && (
+        <p className="text-xs text-ink-3">
+          From {meta.from} to {meta.to}
+          {meta.subject ? ` · ${meta.subject}` : ""}
+        </p>
+      )}
       {note.kind === "call" && (meta.settled?.length || meta.open?.length) ? (
         <div className="mb-2 grid gap-2 sm:grid-cols-2">
           {!!meta.settled?.length && (

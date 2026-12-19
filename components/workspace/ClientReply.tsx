@@ -113,33 +113,40 @@ export function WhatChanged({ changes, onClose }: { changes: Change[]; onClose: 
           </svg>
         </button>
       </div>
-      <ul className="mt-4 divide-y divide-line">
-        {changes.map((c, i) => (
-          <li key={c.slot} className="flex animate-rise flex-wrap items-center gap-x-4 gap-y-1 py-3" style={{ animationDelay: `${120 + i * 90}ms` }}>
-            <span className={`w-24 shrink-0 text-xs font-semibold uppercase tracking-wider ${KIND[c.kind].cls}`}>{KIND[c.kind].label}</span>
-            <span className="min-w-0 flex-1">
-              <span className="font-medium">{c.label}</span>
-              {c.value && c.to === "confirmed" && <span className="text-ink-2">: {c.value}</span>}
-              {c.quote && c.to === "confirmed" && (
-                <span className="block font-serif text-sm italic text-ink-3">“{c.quote}”</span>
-              )}
-            </span>
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold">
-              {c.from && c.from !== c.to && (
-                <>
-                  <span className={`rounded-full px-2 py-0.5 line-through opacity-70 ${STATUS_CLS[c.from]}`}>{STATUS_WORD[c.from]}</span>
-                  <span className="text-ink-3" aria-hidden="true">
-                    →
-                  </span>
-                </>
-              )}
-              <span className={`animate-pop rounded-full px-2 py-0.5 ${STATUS_CLS[c.to]}`} style={{ animationDelay: `${400 + i * 90}ms` }}>
-                {STATUS_WORD[c.to]}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <ChangeList changes={changes} />
     </section>
+  );
+}
+
+/** Each decision that changed, with its old and new status. */
+export function ChangeList({ changes }: { changes: Change[] }) {
+  return (
+  <ul className="mt-4 divide-y divide-line">
+    {changes.map((c, i) => (
+      <li key={c.slot} className="flex animate-rise flex-wrap items-center gap-x-4 gap-y-1 py-3" style={{ animationDelay: `${120 + i * 90}ms` }}>
+        <span className={`w-24 shrink-0 text-xs font-semibold uppercase tracking-wider ${KIND[c.kind].cls}`}>{KIND[c.kind].label}</span>
+        <span className="min-w-0 flex-1">
+          <span className="font-medium">{c.label}</span>
+          {c.value && c.to === "confirmed" && <span className="text-ink-2">: {c.value}</span>}
+          {c.quote && c.to === "confirmed" && (
+            <span className="block font-serif text-sm italic text-ink-3">“{c.quote}”</span>
+          )}
+        </span>
+        <span className="flex items-center gap-1.5 text-[11px] font-semibold">
+          {c.from && c.from !== c.to && (
+            <>
+              <span className={`rounded-full px-2 py-0.5 line-through opacity-70 ${STATUS_CLS[c.from]}`}>{STATUS_WORD[c.from]}</span>
+              <span className="text-ink-3" aria-hidden="true">
+                →
+              </span>
+            </>
+          )}
+          <span className={`animate-pop rounded-full px-2 py-0.5 ${STATUS_CLS[c.to]}`} style={{ animationDelay: `${400 + i * 90}ms` }}>
+            {STATUS_WORD[c.to]}
+          </span>
+        </span>
+      </li>
+    ))}
+  </ul>
   );
 }

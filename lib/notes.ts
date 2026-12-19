@@ -2,7 +2,7 @@
 // Pure (no Supabase), so client components and tests can import it.
 import { z } from "zod";
 
-export const NOTE_KINDS = ["created", "reply", "email", "call", "note", "export"] as const;
+export const NOTE_KINDS = ["created", "reply", "email", "call", "note", "export", "sent"] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
 export const MAX_NOTE_CHARS = 40_000;
@@ -48,7 +48,8 @@ export const NOTE_LABEL: Record<NoteKind, string> = {
   email: "Client emailed",
   call: "Call",
   note: "Note",
-  export: "Sent to Notion",
+  export: "Notion",
+  sent: "Reply sent",
 };
 
 /** A readable name from an email address ("ravi.k@x.com" -> "ravi.k"). */
