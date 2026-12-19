@@ -82,13 +82,17 @@ describe("validation", () => {
     expect(createBriefSchema.safeParse({ result, edits: editsFromResult(result) }).success).toBe(true);
   });
 
-  test("original text over 4,000 characters is rejected", async () => {
+  test("a project conversation over 12,000 characters is rejected", async () => {
     const result = await sample();
     const parsed = createBriefSchema.safeParse({
-      result: { ...result, originalText: "x".repeat(4001) },
+      result: { ...result, originalText: "x".repeat(12_001) },
       edits: editsFromResult(result),
     });
     expect(parsed.success).toBe(false);
+    // A long conversation (first message + replies, emails, call notes) within the limit is fine.
+    expect(
+      createBriefSchema.safeParse({ result: { ...result, originalText: "x".repeat(6000) }, edits: editsFromResult(result) }).success,
+    ).toBe(true);
   });
 
   test("bad statuses and priorities are rejected", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { MAX_CHARS } from "@/lib/analyze-limits";
+import { MAX_PROJECT_CHARS } from "@/lib/analyze-limits";
 import { appendReply, diffItems, type Change } from "@/lib/changes";
 import { editsFromResult } from "@/lib/persist";
 import type { Channel } from "@/lib/reply";
@@ -86,11 +86,11 @@ export function BriefReadyApp() {
     const result = state.result;
     if (!result) return;
     const combined = appendReply(result.originalText, reply);
-    if (combined.length > MAX_CHARS) {
+    if (combined.length > MAX_PROJECT_CHARS) {
       setReplyUi({
         kind: "open",
         busy: false,
-        error: `The conversation would be over ${MAX_CHARS.toLocaleString("en-IN")} characters. Paste only the new part of the reply.`,
+        error: `The conversation would be over ${MAX_PROJECT_CHARS.toLocaleString("en-IN")} characters. Paste only the new part of the reply.`,
       });
       return;
     }

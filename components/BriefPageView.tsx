@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { MAX_CHARS } from "@/lib/analyze-limits";
+import { MAX_PROJECT_CHARS } from "@/lib/analyze-limits";
 import { appendReply, diffItems, type Change } from "@/lib/changes";
+import type { ProjectNote } from "@/lib/notes";
 import { editsFromResult, fromRow, type BriefRow } from "@/lib/persist";
+import type { TeamState } from "@/lib/team";
 import { formatFull } from "@/lib/time";
 import { requestAnalysis } from "./analyzeClient";
 import { useWorkProfile } from "./useWorkProfile";
 import { ErrorState, PageSkeleton } from "./PageShell";
 import { ResultView } from "./ResultView";
 import { SaveControl } from "./SaveControl";
+import { NotionButton } from "./project/NotionButton";
+import { ProjectTimeline } from "./project/ProjectTimeline";
+import { TeamPanel } from "./project/TeamPanel";
 import { SharePanel } from "./SharePanel";
 import { editsOf, initialState, reducer } from "./state";
 import { Toast, useToast } from "./Toast";
@@ -42,6 +47,10 @@ export function BriefPageView() {
   const [reanalyseError, setReanalyseError] = useState<string | null>(null);
   const [replyUi, setReplyUi] = useState<ReplyUi>({ kind: "closed" });
   const { profile: work } = useWorkProfile();
+  const [team, setTeam] = useState<TeamState | null>(null);
+  const [notesKey, setNotesKey] = useState(0);
+  const [replyEmail, setReplyEmail] = useState<{ to: string | null; subject: string } | null>(null);
+  const isOwner = team?.role !== "member";
 
   const edits = useMemo(() => editsOf(state), [state]);
   const saver = useSavedBrief({ result: state.result, edits, dispatch });
@@ -66,6 +75,11 @@ export function BriefPageView() {
         adopt(row.id, result, edits);
         setSlug(row.share_slug);
         setLoad({ kind: "ready", createdAt: row.created_at, updatedAt: row.updated_at });
+        // Who's on the project (and whether you own it). Failing quietly keeps the editor usable.
+        fetch(`/api/briefs/${id}/team`, { signal: controller.signal })
+          .then((r) => (r.ok ? (r.json() as Promise<TeamState>) : null))
+          .then((t) => t && setTeam(t))
+          .catch(() => {});
       })
       .catch((e: unknown) => {
         if ((e as Error).name !== "AbortError") setLoad({ kind: "error" });
@@ -86,7 +100,7 @@ export function BriefPageView() {
     const result = state.result;
     if (!result) return;
     const combined = appendReply(result.originalText, reply);
-    if (combined.length > MAX_CHARS) {
+    if (combined.length > MAX_PROJECT_CHARS) {
       setReplyUi({ kind: "open", busy: false, error: "The conversation is getting long. Paste only the new part of the reply." });
       return;
     }
@@ -102,6 +116,12 @@ export function BriefPageView() {
     void saver.replace(next, nextEdits);
     dispatch({ type: "load", result: next, edits: nextEdits });
     setReplyUi({ kind: "changes", changes: diffItems(result.items, next.items) });
+    // On the project timeline, for teammates.
+    void fetch(`/api/briefs/${id}/notes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "reply", body: reply.trim().slice(0, 4000) }),
+    }).then(() => setNotesKey((k) => k + 1));
   };
 
   const reanalyse = async () => {
@@ -177,6 +197,7 @@ export function BriefPageView() {
           dispatch={dispatch}
           showToast={showToast}
           onClientReply={() => setReplyUi({ kind: "open", busy: false, error: null })}
+          replyEmail={replyEmail}
           banner={
             replyUi.kind === "open" ? (
               <ClientReplyPanel
@@ -201,7 +222,12 @@ export function BriefPageView() {
           }
           extraActions={
             <>
-              <SharePanel briefId={id} slug={slug} onSlug={setSlug} showToast={showToast} />
+              {isOwner && <SharePanel briefId={id} slug={slug} onSlug={setSlug} showToast={showToast} />}
+              {team && <TeamPanel briefId={id} team={team} onChange={setTeam} showToast={showToast} />}
+              <NotionButton briefId={id} showToast={showToast} onSent={() => setNotesKey((k) => k + 1)} />
+              <Link href={`/app/call?project=${id}`} className={secondaryBtn} title="Follow a Google Meet or Zoom call for this project">
+                <span className="h-2 w-2 rounded-full bg-brick" aria-hidden="true" /> Start a call
+              </Link>
               <button
                 type="button"
                 onClick={() => void reanalyse()}
@@ -220,6 +246,20 @@ export function BriefPageView() {
               </button>
             </>
           }
+        />
+      )}
+      {state.result && load.kind === "ready" && (
+        <ProjectTimeline
+          briefId={id}
+          createdAt={load.createdAt}
+          isOwner={isOwner}
+          refreshKey={notesKey}
+          showToast={showToast}
+          onNotes={(notes: ProjectNote[]) => {
+            const last = [...notes].reverse().find((n) => n.kind === "email");
+            const meta = (last?.meta ?? {}) as { from?: string; subject?: string };
+            setReplyEmail(last ? { to: meta.from ?? null, subject: meta.subject ?? "" } : null);
+          }}
         />
       )}
       <Toast message={toast} />

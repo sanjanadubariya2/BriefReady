@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { CallPreview } from "@/components/workspace/CallPreview";
+import { Suspense } from "react";
+import { LiveCall } from "@/components/call/LiveCall";
 import { PageTransition, SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
 export const metadata: Metadata = { title: "Call assistant · BriefReady" };
@@ -10,7 +11,10 @@ export default function CallPage() {
       <SiteHeader />
       <PageTransition>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-          <CallPreview />
+          {/* LiveCall reads ?project= from the URL, so it renders behind a boundary. */}
+          <Suspense fallback={<div className="h-96" aria-busy="true" />}>
+            <LiveCall />
+          </Suspense>
         </main>
       </PageTransition>
       <SiteFooter />

@@ -3,11 +3,10 @@
 import { useMemo, useState } from "react";
 import { copyText } from "@/lib/clipboard";
 import { formatMoney } from "@/lib/flags";
-import { buildReply, emailLink, type Channel, type ReplyParts, type Tone } from "@/lib/reply";
+import { buildReply, emailLink, replySubject, type Channel, type ReplyParts, type Tone } from "@/lib/reply";
 import { coveredByTerms, termLines, wording } from "@/lib/work-profile";
 import { useWorkProfile } from "../useWorkProfile";
 import type { Item, Question, Status } from "@/lib/types";
-import { Soon } from "../Soon";
 
 const PARTS: { key: Status; title: string; hint: string; cls: string; dot: string }[] = [
   { key: "confirmed", title: "Play it back", hint: "Show you understood", cls: "bg-forest-soft text-forest", dot: "accent-forest" },
@@ -60,10 +59,13 @@ export function ReplyComposer({
   defaultChannel = "chat",
   showToast,
   onSent,
+  replyEmail,
 }: {
   items: Item[];
   questions: Question[];
   title: string;
+  /** The client's last email on this project: reply in the same thread. */
+  replyEmail?: { to: string | null; subject: string } | null;
   defaultChannel?: Channel;
   showToast: (msg: string) => void;
   onSent?: () => void;
@@ -93,7 +95,7 @@ export function ReplyComposer({
     }),
     [items],
   );
-  const subject = `Questions about ${title.trim() || "your project"}`;
+  const subject = replyEmail?.subject ? replySubject(replyEmail.subject) : `Questions about ${title.trim() || "your project"}`;
 
   const sent = (msg: string) => {
     showToast(msg);
@@ -194,8 +196,8 @@ export function ReplyComposer({
       <div className="flex flex-wrap items-center gap-2.5">
         {channel === "email" && (
           <a
-            href={emailLink(subject, text)}
-            onClick={() => sent("Email draft opened.")}
+            href={emailLink(subject, text, replyEmail?.to)}
+            onClick={() => sent(replyEmail?.to ? `Email to ${replyEmail.to} opened.` : "Email draft opened.")}
             className="group inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-paper transition hover:-translate-y-px"
           >
             Open in email <span className="text-marigold transition-transform group-hover:translate-x-0.5">↗</span>
@@ -213,17 +215,11 @@ export function ReplyComposer({
         <p className="text-xs text-ink-3">Nothing is sent without you.</p>
       </div>
 
-      <div className="rounded-2xl border border-dashed border-line-2 p-4">
-        <p className="text-sm font-medium">Connected to your tools</p>
-        <ul className="mt-2 space-y-2 text-sm text-ink-2">
-          <li className="flex flex-wrap items-center justify-between gap-2">
-            Send this reply from your connected email, in the same thread <Soon />
-          </li>
-          <li className="flex flex-wrap items-center justify-between gap-2">
-            Save the brief and call notes to a Notion page <Soon />
-          </li>
-        </ul>
-      </div>
+      {replyEmail?.to && channel === "email" && (
+        <p className="rounded-2xl bg-chat/60 px-4 py-3 text-sm text-ink-2">
+          Replying in the client&apos;s email thread: <span className="font-medium text-ink">{replyEmail.to}</span> · {subject}
+        </p>
+      )}
     </div>
   );
 }

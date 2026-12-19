@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { findQuote, normalize } from "@/lib/normalize";
+import type { LlmOutput } from "@/lib/llm/schema";
 import { decideStatus, hasUnquotedNumber, validateAi } from "@/lib/validator";
 
 describe("findQuote", () => {
@@ -47,6 +48,7 @@ describe("status rules", () => {
 describe("validateAi", () => {
   test("drops findings whose quote is not in the request", () => {
     const v = validateAi("Build a website for my shop", {
+      typeEvidence: "a website",
       projectType: "website",
       projectTitle: "Shop website",
       findings: [
@@ -59,5 +61,71 @@ describe("validateAi", () => {
     expect(v.candidates).toHaveLength(1);
     expect(v.dropped).toBe(1);
     expect(v.deliverables).toHaveLength(1);
+  });
+});
+
+describe("AI guards", () => {
+  const f = (slot: string, kind: "stated" | "vague" | "excluded", value: string, quote: string) =>
+    ({ slot, kind, value, quote, reason: "r" }) as LlmOutput["findings"][number];
+  const run = (text: string, findings: LlmOutput["findings"], projectType = "website") =>
+    validateAi(
+      text,
+      { typeEvidence: "", projectType: projectType as LlmOutput["projectType"], projectTitle: "", findings, deliverables: [], questions: [] },
+      { projectType },
+    );
+
+  test("excluded becomes a confirmed 'Not needed'", () => {
+    const v = run("Online store for candles, no online payments needed.", [f("payments", "excluded", "Online payments", "no online payments needed")], "online_store");
+    expect(v.candidates[0]).toMatchObject({ status: "confirmed", value: "Not needed: Online payments" });
+  });
+
+  test("a 'stated' finding with a negated quote is turned into 'Not needed'", () => {
+    const v = run("We don't need a login for this site.", [f("features", "stated", "Login", "We don't need a login")]);
+    expect(v.candidates[0].value).toBe("Not needed: Login");
+  });
+
+  test("negation only applies to what follows it", () => {
+    const v = run("Contact form, no login.", [f("features", "stated", "Contact form", "Contact form, no login")]);
+    expect(v.candidates[0]).toMatchObject({ status: "confirmed", value: "Contact form" });
+  });
+
+  test("hedged quotes are unclear even when the model says stated", () => {
+    const v = run("Maybe a blog later, for now a landing page.", [f("features", "stated", "Blog", "Maybe a blog later")]);
+    expect(v.candidates[0].status).toBe("unclear");
+  });
+
+  test("'no rush' or 'budget not much' is never a confirmed fact", () => {
+    const v = run("Website for my cafe, no rush, budget not much.", [
+      f("deadline", "excluded", "No rush", "no rush"),
+      f("budget", "stated", "Not much", "budget not much"),
+    ]);
+    expect(v.candidates.map((c) => c.status)).toEqual(["unclear", "unclear"]);
+  });
+
+  test("'no later than' is a limit, not a negation", () => {
+    const v = run("Website live no later than 20 January 2027.", [f("deadline", "stated", "20 January 2027", "no later than 20 January 2027")]);
+    expect(v.candidates[0].status).toBe("confirmed");
+  });
+
+  test("quotes that don't fit the slot are dropped", () => {
+    const v = run("Need a 60 second reel for our launch, modern style.", [
+      f("budget", "stated", "Modern", "modern style"),
+      f("deadline", "stated", "60 seconds", "60 second reel"),
+      f("length", "stated", "60 seconds", "60 second reel"),
+    ], "video");
+    expect(v.candidates.map((c) => c.slot)).toEqual(["length"]);
+    expect(v.misplaced).toBe(2);
+  });
+
+  test("slots from another trade are dropped", () => {
+    const v = run("Website for 200 guests of our wedding planner business.", [f("headcount", "stated", "200 guests", "200 guests")]);
+    expect(v.candidates).toHaveLength(0);
+    const ev = run("Wedding reception for 200 guests.", [f("headcount", "stated", "200 guests", "200 guests")], "event");
+    expect(ev.candidates).toHaveLength(1);
+  });
+
+  test("an amount with no figure is unclear", () => {
+    const v = run("Video for our app, budget is flexible.", [f("budget", "stated", "Flexible", "budget is flexible")], "video");
+    expect(v.candidates[0].status).toBe("unclear");
   });
 });

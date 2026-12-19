@@ -64,6 +64,19 @@ export default function PrivacyPage() {
           personalise it and are not stored there.
         </p>
         <p className="mt-2">
+          <strong className="text-ink">Calls:</strong> the call assistant only starts after you confirm everyone has been
+          told. Audio is sent in 10-second pieces to the speech model and never stored. The transcript is kept only if you
+          save the call to a project.
+        </p>
+        <p className="mt-2">
+          <strong className="text-ink">Emails and Notion:</strong> emails you forward to your private address are saved to
+          your projects. Notion access is stored on the server, never in your browser, and you can disconnect it at any time.
+        </p>
+        <p className="mt-2">
+          <strong className="text-ink">Teams:</strong> people you invite to a project see its brief, conversation and notes.
+          Only you can share it publicly, invite people or delete it.
+        </p>
+        <p className="mt-2">
           <strong className="text-ink">Your account:</strong> export everything or delete your account at any time from{" "}
           <Link href="/account" className="font-medium text-forest underline-offset-4 hover:underline">
             Account

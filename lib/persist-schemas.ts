@@ -1,6 +1,6 @@
 // Zod schemas + size guard for every write to the briefs/profiles tables (server routes and tests).
 import { z } from "zod";
-import { MAX_CHARS } from "./analyze-limits";
+import { MAX_PROJECT_CHARS } from "./analyze-limits";
 import { MAX_TITLE_CHARS } from "./persist";
 import { BRIEF_SECTION_KEYS, PROJECT_TYPES, SLOT_KEYS } from "./types";
 import { workProfileSchema } from "./work-profile";
@@ -20,7 +20,7 @@ const itemSchema = z.object({
   status: z.enum(["confirmed", "unclear", "missing"]),
   label: z.string().max(500),
   value: z.string().max(5_000).nullable(),
-  quote: z.string().max(MAX_CHARS).nullable(),
+  quote: z.string().max(MAX_PROJECT_CHARS).nullable(),
   span: z.tuple([z.number().int().min(0), z.number().int().min(0)]).nullable(),
   reason: z.string().max(2_000),
   source: z.enum(["ai", "rules", "checklist"]),
@@ -58,7 +58,7 @@ export const analyzeResponseSchema = z.object({
   engine: z.enum(["ai", "basic"]),
   projectType: z.enum(PROJECT_TYPES),
   projectTitle: z.string().max(MAX_TITLE_CHARS),
-  originalText: z.string().trim().min(1).max(MAX_CHARS),
+  originalText: z.string().trim().min(1).max(MAX_PROJECT_CHARS),
   items: z.array(itemSchema).max(300),
   checklist: z.array(checklistSchema).max(300),
   questions: z.array(questionSchema).max(300),

@@ -34,6 +34,7 @@ export function ResultView({
   banner,
   onClientReply,
   defaultChannel,
+  replyEmail,
 }: {
   state: State;
   dispatch: Dispatch<Action>;
@@ -47,6 +48,8 @@ export function ResultView({
   /** Opens the client-reply panel. */
   onClientReply?: () => void;
   defaultChannel?: Channel;
+  /** The client's last email on a saved project, so the reply can go to the same thread. */
+  replyEmail?: { to: string | null; subject: string } | null;
 }) {
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<Tab>("review");
@@ -239,7 +242,8 @@ export function ResultView({
                       items={result.items}
                       questions={state.questions}
                       title={state.title}
-                      defaultChannel={defaultChannel}
+                      defaultChannel={replyEmail?.to ? "email" : defaultChannel}
+                      replyEmail={replyEmail}
                       showToast={showToast}
                     />
                     <details className="group rounded-3xl border border-line bg-sheet">

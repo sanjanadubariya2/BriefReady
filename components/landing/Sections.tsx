@@ -1,9 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Soon } from "../Soon";
 import { Blobs } from "./Blobs";
 
 /* ---------- small shared bits ---------- */
+
+const New = () => (
+  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-marigold px-2.5 py-1 text-xs font-semibold text-ink">
+    <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
+    New
+  </span>
+);
 
 export function Eyebrow({ children }: { children: ReactNode }) {
   return <p className="text-[13px] font-medium uppercase tracking-[0.14em] text-ink-3">{children}</p>;
@@ -196,14 +202,14 @@ export function Features() {
   );
 }
 
-/* ---------- Coming next ---------- */
+/* ---------- Where your work happens: calls, email and Notion, team ---------- */
 
 export function ComingNext() {
   return (
     <section className="mx-auto max-w-7xl px-4 pb-8 pt-20 sm:px-6 sm:pt-28">
       <div className="reveal flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Eyebrow>Coming next</Eyebrow>
+          <Eyebrow>New</Eyebrow>
           <h2 className="mt-3 font-serif text-[clamp(32px,3.8vw,48px)] leading-[1.05] tracking-tight">
             Where your work <em className="hl">already</em> happens.
           </h2>
@@ -215,9 +221,9 @@ export function ComingNext() {
         <Card>
           <div className="flex items-start justify-between gap-3">
             <h3 className="font-serif text-2xl leading-tight">Live in Google Meet and Zoom</h3>
-            <Soon className="py-1 text-xs" />
+            <New />
           </div>
-          <p className="mt-1.5 text-[15px] text-ink-2">Follows the call, suggests the next question and writes the notes.</p>
+          <p className="mt-1.5 text-[15px] text-ink-2">Follows the call in your browser, suggests the next question and writes the notes into the project.</p>
           <div className="mt-5 flex gap-2" aria-hidden="true">
             {["Google Meet", "Zoom"].map((m) => (
               <span key={m} className="rounded-full border border-line-2 bg-white px-2.5 py-0.5 text-xs text-ink-2">
@@ -236,7 +242,7 @@ export function ComingNext() {
           </div>
           <p className="mt-4 rounded-xl bg-highlight px-3 py-2 text-sm text-amber-900">Ask next: “What budget range works?”</p>
           <Link href="/app/call" className="mt-4 inline-block text-sm font-medium text-forest underline-offset-4 hover:underline">
-            Preview it →
+            Try it →
           </Link>
         </Card>
 
@@ -244,9 +250,9 @@ export function ComingNext() {
         <Card delay={120}>
           <div className="flex items-start justify-between gap-3">
             <h3 className="font-serif text-2xl leading-tight">Email and Notion, connected</h3>
-            <Soon className="py-1 text-xs" />
+            <New />
           </div>
-          <p className="mt-1.5 text-[15px] text-ink-2">Client emails land in the right project. Briefs and notes go to Notion.</p>
+          <p className="mt-1.5 text-[15px] text-ink-2">Forward client emails to your private address: they land in the right project. Send any project to Notion.</p>
           <div className="relative mt-6 h-24" aria-hidden="true">
             <svg viewBox="0 0 240 96" className="absolute inset-0 h-full w-full" fill="none">
               <path d="M30 48 L 210 48" stroke="#cbc2b0" strokeDasharray="4 5" />
@@ -286,9 +292,9 @@ export function ComingNext() {
         <Card delay={240}>
           <div className="flex items-start justify-between gap-3">
             <h3 className="font-serif text-2xl leading-tight">Bring your team in</h3>
-            <Soon className="py-1 text-xs" />
+            <New />
           </div>
-          <p className="mt-1.5 text-[15px] text-ink-2">Invite teammates to a project. They see every note from the first message on.</p>
+          <p className="mt-1.5 text-[15px] text-ink-2">Invite teammates by email. They see the brief and every note from the first message on.</p>
           <div className="mt-5 flex items-center" aria-hidden="true">
             {[
               ["SD", "bg-ink text-paper"],

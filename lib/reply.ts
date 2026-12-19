@@ -106,6 +106,12 @@ export function buildReply({ items, questions, tone, parts, voice = {} }: ReplyI
   return blocks.join("\n\n");
 }
 
-export function emailLink(subject: string, body: string): string {
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+export function emailLink(subject: string, body: string, to?: string | null): string {
+  return `mailto:${to ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** "Re: <subject>" for a reply in the client's email thread (without stacking Re: Re:). */
+export function replySubject(subject: string): string {
+  const s = subject.trim();
+  return /^re\s*:/i.test(s) ? s : `Re: ${s}`;
 }

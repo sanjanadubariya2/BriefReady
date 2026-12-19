@@ -12,6 +12,7 @@ export async function GET() {
     supabase
       .from("briefs")
       .select("id,title,project_type,engine,original_text,result,edits,share_slug,created_at,updated_at")
+      .eq("user_id", userId) // only your own projects, not ones shared with you
       .order("created_at", { ascending: true }),
   ]);
   if (error) {

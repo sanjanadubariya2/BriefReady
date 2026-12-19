@@ -2,7 +2,9 @@ import { assemble, mergeCandidates } from "./assemble";
 import { callLlm } from "./llm/client";
 import type { LlmOutput } from "./llm/schema";
 import { computeFlags } from "./flags";
-import { runRules } from "./rules";
+import { findQuote } from "./normalize";
+import { runRules, type RulesResult } from "./rules";
+import { isBusinessContext } from "./rules/extractors";
 import { PROJECT_TYPE_LABELS, type AnalyzeResponse, type ProjectType, type SlotKey } from "./types";
 import { fromRules, validateAi } from "./validator";
 import { personalChecklist, personaLine, type WorkProfile } from "./work-profile";
@@ -31,22 +33,24 @@ export async function analyze(rawText: string, opts: Options = {}): Promise<Anal
   const profile = opts.profile ?? null;
   const llmOut = await (opts.llm ?? callLlm)(text, hint, profile ? personaLine(profile) : undefined);
 
+  // Without the AI, a request the rules can't place falls back to the user's main type.
+  const ruleType = rules.projectType === "other" && profile ? profile.types[0] : rules.projectType;
+  const projectType: ProjectType = hint ?? (llmOut ? arbitrateType(text, llmOut, rules) : ruleType);
+  const checklist = personalChecklist(projectType, profile);
+
   const ruleCandidates = fromRules(text, rules.findings, rules.vagueQuestions);
   let aiCandidates: ReturnType<typeof validateAi>["candidates"] = [];
   let aiQuestions = new Map<SlotKey, string>();
   let aiDeliverables: { text: string; quote: string }[] = [];
   let dropped = 0;
   if (llmOut) {
-    const v = validateAi(text, llmOut);
+    const v = validateAi(text, llmOut, { projectType, allowedSlots: checklist });
     aiCandidates = v.candidates;
     aiQuestions = v.questions;
     aiDeliverables = v.deliverables;
     dropped = v.dropped;
   }
 
-  // Without the AI, the rules only know the web types; a video editor's "other" is a video.
-  const ruleType = rules.projectType === "other" && profile ? profile.types[0] : rules.projectType;
-  const projectType: ProjectType = hint ?? llmOut?.projectType ?? ruleType;
   const candidates = mergeCandidates([...aiCandidates, ...ruleCandidates]);
   const aiTitle = llmOut?.projectTitle?.trim();
   const projectTitle =
@@ -61,7 +65,7 @@ export async function analyze(rawText: string, opts: Options = {}): Promise<Anal
     candidates,
     aiQuestions,
     aiDeliverables,
-    checklist: personalChecklist(projectType, profile),
+    checklist,
   });
 
   const notes: string[] = [];
@@ -90,4 +94,21 @@ export async function analyze(rawText: string, opts: Options = {}): Promise<Anal
     notes,
     ...(profile ? { flags: computeFlags(assembled.items, profile, opts.now) } : {}),
   };
+}
+
+/**
+ * The AI's project type, unless its evidence doesn't hold up. The keyword classifier wins when
+ * the AI quotes nothing that names the deliverable (or only the client's business, as in
+ * "a logo for my website"), or says "other", and the classifier clearly points elsewhere.
+ */
+export function arbitrateType(text: string, out: LlmOutput, rules: RulesResult): ProjectType {
+  const ai = out.projectType;
+  const ruled = rules.projectType;
+  if (ai === ruled || ruled === "other" || !rules.typeGuess.confident) return ai;
+  if (ai === "other") return ruled;
+  const evidence = out.typeEvidence?.trim();
+  const span = evidence ? findQuote(text, evidence) : null;
+  if (!span) return ruled;
+  if (isBusinessContext(text, span[0])) return ruled;
+  return ai;
 }

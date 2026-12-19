@@ -28,6 +28,7 @@ export type StoredResult = Omit<AnalyzeResponse, "originalText">;
 
 export type BriefRow = {
   id: string;
+  user_id: string;
   title: string;
   project_type: string;
   engine: string;
@@ -44,10 +45,11 @@ export type BriefRow = {
 
 /** Columns the History list needs (no heavy jsonb). */
 export const LIST_COLUMNS =
-  "id,title,project_type,engine,confirmed_count,unclear_count,missing_count,share_slug,created_at,updated_at";
+  "id,user_id,title,project_type,engine,confirmed_count,unclear_count,missing_count,share_slug,created_at,updated_at";
 export type BriefListItem = Pick<
   BriefRow,
   | "id"
+  | "user_id"
   | "title"
   | "project_type"
   | "engine"
@@ -60,7 +62,7 @@ export type BriefListItem = Pick<
 >;
 
 export const DETAIL_COLUMNS =
-  "id,title,project_type,engine,original_text,result,edits,confirmed_count,unclear_count,missing_count,share_slug,created_at,updated_at";
+  "id,user_id,title,project_type,engine,original_text,result,edits,confirmed_count,unclear_count,missing_count,share_slug,created_at,updated_at";
 
 // ---------------------------------------------------------------------------
 // Mapping

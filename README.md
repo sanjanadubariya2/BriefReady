@@ -23,11 +23,11 @@ Built by **Team BitCrew** for the TryHackingMe Hackathon.
 - [How it works](#how-it-works)
 - [Tech stack](#tech-stack)
 - [Run it locally](#run-it-locally)
-- [Setup guides](#setup-guides): Gemini API key, Supabase, Google sign-in, SMTP, Vercel
+- [Setup guides](#setup-guides): Gemini, Supabase, Google sign-in, SMTP, Vercel, client emails, Notion, live calls
 - [Project structure](#project-structure)
 - [Testing](#testing)
 - [Security and privacy](#security-and-privacy)
-- [Coming next](#coming-next)
+- [Accuracy: keeping the AI honest](#accuracy-keeping-the-ai-honest)
 - [Known limits](#known-limits)
 - [Disclosures](#disclosures)
 - [Licence](#licence)
@@ -87,6 +87,23 @@ Every missing point also says *why* it matters, which helps students and new fre
   - **Share:** a read-only link you can turn off at any time.
 - **Account page:** edit your work profile, export all your data as JSON, delete all briefs or delete the account.
 - **Without Supabase:** if it isn't configured, account features switch off and the guest flow works as normal.
+
+**Live calls in Google Meet and Zoom** (`/app/call`, or **Start a call** on a project)
+- **Who's speaking:** share the meeting tab (with its audio) and your microphone. The tab is the client; the microphone is you.
+- **While you talk:** every ~10 seconds the speech is transcribed; about every 40 seconds the project is re-checked using only the client's words.
+- **On screen:** an **Ask next** card (the most important open question), an agenda that ticks off as points are settled, and notes that write themselves.
+- **Afterwards:** save the call to the project. The settled points update the review, and the transcript and summary go on the project timeline.
+- **Consent:** the call only starts after you confirm everyone has been told. Audio is never stored.
+
+**Client emails and Notion** (Account → Connections)
+- **Your private address:** forward a client's email (or set a Gmail/Outlook filter) to it. A new email starts a project; a reply in the same thread is added to that project and the project is re-checked.
+- **Reply in the thread:** on a project with an email, the Reply tab opens an email to the client with "Re: <their subject>".
+- **Send to Notion:** one click creates a Notion page with the review, questions, brief, deliverables, conversation and team notes.
+
+**Team projects**
+- **Invite by email:** the owner invites teammates from the **Team** button. The link works once, only for the invited email, for 14 days.
+- **Shared timeline:** everyone sees the brief and the **Project notes** timeline, from the first message on: client replies, emails, calls, notes and Notion exports.
+- **Who can do what:** teammates can edit and add notes. Only the owner can share publicly, invite, remove people or delete.
 
 **Works without AI.** With no API key, or if the AI fails, a rules engine still produces the review, clearly labelled "Basic analysis".
 
@@ -168,19 +185,25 @@ All variables are listed in [`.env.example`](.env.example).
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | No | Rate limits shared across serverless instances |
 | `NEXT_PUBLIC_SUPABASE_URL` | Accounts | Supabase project URL. Leave blank for guest-only |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Accounts | Publishable key (`sb_publishable_…`), safe in the browser |
-| `SUPABASE_SERVICE_ROLE_KEY` | Deleting an account | Secret key (`sb_secret_…`). Server-only. **Never** prefix it with `NEXT_PUBLIC_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Deleting an account, client emails, Notion | Secret key (`sb_secret_…`). Server-only. **Never** prefix it with `NEXT_PUBLIC_` |
+| `TRANSCRIBE_PROVIDER`, `TRANSCRIBE_MODEL` | No | Speech-to-text for calls. Uses your AI key: Gemini (`gemini-3.5-transcribe`), Groq (`whisper-large-v3-turbo`) or OpenAI (`gpt-4o-mini-transcribe`) |
+| `INBOUND_EMAIL_ADDRESS`, `INBOUND_EMAIL_SECRET` | Client emails | Your Postmark inbound address, and a long random secret for the webhook |
+| `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | Notion | From your Notion public integration. The redirect URI is optional |
 
 ---
 
 ## Setup guides
 
-Do them in this order. Steps 2 to 4 are only needed for accounts. The app works without them.
+Do them in this order. Steps 2 to 4 and 6 to 7 need accounts (Supabase). The app works without them.
 
 1. [Gemini API key](#1-gemini-api-key)
 2. [Supabase](#2-supabase)
 3. [Google sign-in](#3-google-sign-in-sso)
 4. [Email sign-in with your own SMTP](#4-email-sign-in-with-your-own-smtp)
 5. [Deploy to Vercel](#5-deploy-to-vercel), then finish the links in steps 2 to 4
+6. [Client emails (Postmark inbound)](#6-client-emails-postmark-inbound)
+7. [Notion](#7-notion)
+8. [Live calls](#8-live-calls)
 
 ### 1. Gemini API key
 
@@ -199,6 +222,7 @@ Do them in this order. Steps 2 to 4 are only needed for accounts. The app works 
 2. Run the migrations **in order** under **SQL Editor → New query → paste → Run**:
    1. `supabase/migrations/20261211000000_accounts.sql`: tables, Row Level Security and share links
    2. `supabase/migrations/20261213000000_work_profile.sql`: onboarding answers
+   3. `supabase/migrations/20261219000000_team_notes_integrations.sql`: team members and invites, project notes, email inbox and Notion connection, longer conversations
 3. **Project Settings → API Keys:** copy the Project URL, the **publishable** key and the **secret** key into `.env.local`:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
@@ -295,6 +319,48 @@ Email-link sign-in works out of the box. Supabase's built-in mailer is only for 
 - [ ] Google and email sign-in both return you to the app. New accounts see the onboarding.
 - [ ] It works on a phone.
 
+### 6. Client emails (Postmark inbound)
+
+Each user gets a private address like `abc123+k3x9…@inbound.postmarkapp.com`. Postmark receives the email and posts it to BriefReady.
+
+1. Sign up at https://postmarkapp.com and create a **Server**. Open its **Default Inbound Stream** and copy the inbound address (`…@inbound.postmarkapp.com`).
+2. Make a long random secret, for example with `openssl rand -hex 24`.
+3. In Postmark's inbound stream **Settings → Webhook URL**, enter:
+   ```
+   https://<your-app>.vercel.app/api/inbound/email?key=<your-secret>
+   ```
+4. In Vercel, add `INBOUND_EMAIL_ADDRESS` (the inbound address from step 1) and `INBOUND_EMAIL_SECRET` (the secret). `SUPABASE_SERVICE_ROLE_KEY` must be set too. Redeploy.
+5. In the app: **Account → Connections → Create my forwarding address**. Forward a client email to it; within a few seconds it appears in **Projects**.
+
+Notes:
+- **Thread matching:** replies are matched to a project by the email thread (`In-Reply-To`), then by subject within 60 days.
+- **Rate limit:** 30 emails an hour per user.
+- **Other providers:** any provider that can post JSON works. Send `{ "to", "from", "subject", "text", "messageId", "inReplyTo" }` to the same URL.
+- **Using your own domain:** Postmark's inbound domain forwarding works too, with `INBOUND_EMAIL_ADDRESS` set to your domain's address.
+
+### 7. Notion
+
+1. Go to https://www.notion.so/profile/integrations → **New integration** → type **Public**.
+2. **Redirect URIs:** `https://<your-app>.vercel.app/api/integrations/notion/callback` (and `http://localhost:3000/api/integrations/notion/callback` for local testing).
+3. **Capabilities:** Read content, Insert content. No user information is needed.
+4. Copy the **OAuth client ID** and **client secret** into Vercel as `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET`. Redeploy.
+5. In the app: **Account → Connections → Connect Notion**. Notion asks which pages to share: pick the page projects should go under (for example "Clients"). Then **Choose a page**.
+6. On any project, **Send to Notion** creates a page under it.
+
+Tokens are kept in a table the browser can't read, and used only by the server.
+
+### 8. Live calls
+
+- **Key:** nothing extra to set up if `GOOGLE_GENERATIVE_AI_API_KEY` is set; it is also used for speech-to-text. A Groq or OpenAI key works too.
+- **Browser:** Chrome or Edge on a computer. The meeting must run in a browser tab: Google Meet, or Zoom's web client (`app.zoom.us/wc`).
+  - On Windows you can also share the entire screen with **system audio** to follow the Zoom desktop app.
+  - Safari and Firefox can't share tab audio, so use **Microphone only** there.
+- **How to use it:**
+  1. Open a project and press **Start a call**, or go to `/app/call` for a new project.
+  2. Confirm everyone has been told, then press **Start**.
+  3. Choose the meeting tab and switch on **Also share tab audio**.
+  4. Wear headphones.
+
 ### Before you push
 
 ```bash
@@ -316,7 +382,8 @@ Make the repository **public** (or add the judges) before sharing the link.
 ```
 app/
   page.tsx                  landing page
-  app/                      the workspace (/app) and the call assistant preview (/app/call)
+  app/                      the workspace (/app) and the live call assistant (/app/call)
+  invite/[token]/           join a project from an invite link
   welcome/                  onboarding: role, setup, project types, rules, voice
   signin/, auth/callback/   sign-in (email link, Google) and the code exchange
   history/, briefs/[id]/    saved projects and a saved project
@@ -325,14 +392,21 @@ app/
   privacy/                  privacy page
   api/analyze/              POST: validate, rate limit, analyse
   api/briefs/, api/account/ save, autosave, list, duplicate, share, export, delete
+  api/briefs/[id]/team|notes|notion   team invites, the project timeline, send to Notion
+  api/invites/accept/       join a project (checked by the database)
+  api/call/transcribe/      one ~10 s audio chunk -> text (never stored)
+  api/inbound/email/        inbound email webhook (Postmark or generic JSON)
+  api/inbox/, api/integrations/  the private email address, Notion OAuth and pages
 proxy.ts                    session refresh and protected routes (Next 16's replacement for middleware)
 components/
   landing/                  hero demo, scroll story, sections
   onboarding/               onboarding steps and live preview
-  workspace/                readiness meter, flags, reply composer, client reply, scope sheet, call preview
+  workspace/                readiness meter, flags, reply composer, client reply, scope sheet, sample call
+  call/                     live call screen and the in-browser recorder (tab + microphone)
+  project/                  team panel, project timeline, Send to Notion, connections, invite page
 lib/
   analyze.ts                the pipeline
-  rules/                    vague terms and extractors (dates, money, counts, keywords)
+  rules/                    vague terms, extractors, project-type classifier, negation and hedge detection
   llm/                      prompt, output schema, provider client
   validator.ts              quote check and status rules
   assemble.ts               merge findings, gaps, questions, brief
@@ -342,9 +416,14 @@ lib/
   reply.ts, changes.ts      reply builder; what a client reply settled
   readiness.ts              the "ready to quote" meter
   persist*.ts, share.ts     database mapping, Zod schemas, share slugs
+  call.ts, audio.ts, transcribe.ts   live call logic, WAV encoding, speech-to-text
+  inbound-email.ts          parse inbound emails, strip quotes and forwarded headers
+  notion.ts, notion-api.ts  project -> Notion blocks; Notion OAuth and API
+  notes.ts, team.ts         project timeline and team invites
+  eval.ts                   accuracy scorer for the labelled test set
   supabase/                 feature flag and browser/server/admin clients
 supabase/migrations/        database schema, Row Level Security, share function
-tests/                      unit tests and a golden set of real-world requests
+tests/                      unit tests, a golden set and a labelled accuracy set
 ```
 
 ## Testing
@@ -361,7 +440,7 @@ The tests cover:
 - the client-reply loop
 - saving and sharing
 
-`npm run golden` runs the same golden requests against the real model.
+An accuracy scorecard (`tests/eval.test.ts`) runs 52 labelled client messages covering all 15 project types, including 15 held out from tuning. `npm run golden` runs the golden and labelled sets against the real model and prints the same scorecard for the AI.
 
 ## Security and privacy
 
@@ -369,8 +448,11 @@ The tests cover:
 - **Data access:** every table has Row Level Security, so users can only read or change their own rows. Signed-out visitors can't read the tables at all.
 - **Writes:** every write goes through a server route that checks the session, validates the body with Zod and size limits, and is rate-limited. Analysis is rate-limited too: 10 a minute and 100 a day per visitor.
 - **Share links:** 128-bit random slugs, read through a database function that never returns the owner's id or email.
-- **Secret key:** used only by the route that deletes an account.
-- **Headers:** `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy, and camera and microphone turned off.
+- **Secret key:** used only on the server, for three things: deleting an account, the inbound email webhook (which has no user session), and Notion tokens. Every use is scoped to a user id the server has verified.
+- **Teams:** the database decides who sees a project. Invite links are stored only as a SHA-256 hash, expire after 14 days, work once, and only for the invited email. A teammate can't change the owner, the public link, or delete the project.
+- **Calls:** audio goes to the speech model in ~10-second WAV pieces and is never stored or logged; silent pieces aren't sent at all. Transcription is rate-limited.
+- **Emails:** the webhook needs a secret, ignores unknown addresses, is rate-limited per user, and never logs email contents.
+- **Headers:** `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy, camera off, and the microphone and screen capture allowed only on this site (for calls).
 - **The AI:**
   - It only proposes findings; the server checks every quote against the message.
   - Prompt-injection text inside a message is treated as content, not as instructions.
@@ -378,13 +460,23 @@ The tests cover:
 
 Full details are on the in-app privacy page (`/privacy`).
 
-## Coming next
+## Accuracy: keeping the AI honest
 
-These are designed in the UI and marked **Coming soon**:
+Two problems with any AI reading a client message: it puts things in the wrong category, and it invents facts. BriefReady treats the AI as a source of suggestions that must pass checks:
 
-1. **Live in Google Meet and Zoom:** follows the call, suggests the next question and writes the notes into the project. Preview it at `/app/call`, which plays a sample call and doesn't use the microphone.
-2. **Email and Notion, connected:** client emails arrive in the right project, replies go out from your connected email, and briefs and notes are saved to Notion.
-3. **Team projects:** invite teammates to a project, and they see every note from the first message on.
+- **Exact quotes only:** every finding must quote the client's words; anything not found in the message is dropped.
+- **The quote decides the status, not the model:**
+  - "no online payments" becomes *Not needed: online payments*, and never *payments confirmed*.
+  - "maybe a blog" and "around 40k" are Unclear.
+  - A number the client didn't write makes the point Unclear.
+- **The quote must fit the point:** a budget needs money words, a deadline needs a date or time (not a duration), and a count needs a figure. Points that don't belong to the project type (a guest count on a website) are dropped.
+- **Project type:**
+  - **Follows the deliverable, not the client's business:** "a logo for my website" is a logo job, and "a dashboard on churn" is a data report.
+  - **Evidence required:** the AI must quote the words that show the type. If it can't, and the rules engine is confident, the rules win. Your own choice always wins.
+- **Your profile is context only:** it never adds a finding or changes the type.
+- **Measured:** a labelled set of 52 messages covers all 15 types. In rules-only mode, project type is 100% correct and points are sorted correctly 95% of the time on the 15 held-out messages (they were 40% and 58% before). Run `npm run golden` with your key for the AI's scorecard.
+
+**Why not Ollama or a local Llama?** Vercel can't reach a model running on your laptop. Hosting an open model yourself means paying for a GPU server, and small local models follow exact-quote rules worse, so they hallucinate more, not less. If you want open-source models, set `GROQ_API_KEY`: Groq runs open models such as `openai/gpt-oss-120b` with the same code.
 
 ## Known limits
 
@@ -392,6 +484,9 @@ These are designed in the UI and marked **Coming soon**:
 - **Language:** the rules engine is tuned for English, with some Hinglish words ("jaldi").
 - **Guests:** nothing is saved, so refreshing clears your edits. Sign in to keep a project.
 - **Email links** must be opened in the same browser that requested them.
+- **Calls:** the transcript runs about 10 seconds behind, and the project is re-checked about every 40 seconds. Without the meeting tab (microphone only), it can't tell who is speaking. The meeting needs to run in a browser tab, except on Windows, where you can share the whole screen with system audio.
+- **Emails** arrive through Postmark (or another inbound provider), so they need a deployed site. Replies are drafted in your own email app; BriefReady doesn't send email for you.
+- **Notion:** each export creates a new page; it doesn't update an older one.
 
 ## Disclosures
 
@@ -404,6 +499,8 @@ These are designed in the UI and marked **Coming soon**:
   - Vercel: hosting
   - Upstash: optional rate limiting
   - Resend or Gmail: optional SMTP
+  - Postmark: optional inbound email
+  - Notion API: optional export
   - Google Fonts via `next/font`: Newsreader, Geist, Caveat
 - **Open-source libraries:** listed in [`package.json`](package.json).
 

@@ -233,7 +233,7 @@ export function personaLine(p: WorkProfile): string {
   const role = ROLES[p.role];
   const setup = SETUPS[p.setup].label.toLowerCase();
   const extra = role.extra.length ? ` They always check: ${role.extra.join(", ")}; write questions for these too when unsettled.` : "";
-  return `The person reading this request is a ${role.label} (${setup}). They usually take on: ${p.types.join(", ")}. Prefer one of those project types when the request fits.${extra}`;
+  return `The person reading this request is a ${role.label} (${setup}). They usually take on: ${p.types.join(", ")}. Still classify the project by what the client asks for, even when it is outside their usual work.${extra}`;
 }
 
 /** The user's usual terms as reply lines, e.g. "Up to 2 rounds of changes are included." */

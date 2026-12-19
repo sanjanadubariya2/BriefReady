@@ -1,9 +1,13 @@
-// Runs the golden set against the REAL model. Costs a few cents.
+// Runs the golden and labelled sets against the REAL model. Costs a few cents.
 // Usage: npm run golden   (needs an API key in .env.local)
 import { describe, expect, test } from "vitest";
 import { analyze } from "@/lib/analyze";
+import { pct, scoreCase, summarise, type CaseScore } from "@/lib/eval";
 import { aiConfigured } from "@/lib/llm/client";
+import { HOLDOUT, LABELLED } from "./golden/labelled";
 import { GOLDEN } from "./golden/requests";
+
+const NOW = new Date("2026-12-11T10:00:00+05:30");
 
 describe.skipIf(!process.env.GOLDEN_AI || !aiConfigured())("golden set with the real model", () => {
   test(
@@ -29,5 +33,24 @@ describe.skipIf(!process.env.GOLDEN_AI || !aiConfigured())("golden set with the 
       expect(aiCount).toBeGreaterThan(GOLDEN.length * 0.8);
     },
     10 * 60_000,
+  );
+
+  test(
+    "labelled scorecard (type and decision statuses)",
+    async () => {
+      for (const [name, cases] of [
+        ["tuned", LABELLED],
+        ["holdout", HOLDOUT],
+      ] as const) {
+        const scores: CaseScore[] = [];
+        for (const c of cases) scores.push(scoreCase(c, await analyze(c.text, { now: NOW })));
+        const card = summarise(scores);
+        console.log(
+          `AI ${name}: type ${pct(card.typeAccuracy)}, slots ${pct(card.slotAccuracy)} over ${card.cases} cases\n` +
+            card.misses.map((m) => `  - ${m}`).join("\n"),
+        );
+      }
+    },
+    15 * 60_000,
   );
 });

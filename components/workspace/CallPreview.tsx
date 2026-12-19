@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Soon } from "../Soon";
 
 type Line = { who: "You" | "Client"; text: string; settles?: number; at: string };
 
@@ -57,7 +56,7 @@ export function CallPreview() {
         <div className="animate-rise">
           <div className="flex items-center gap-3">
             <p className="text-sm text-ink-3">Bakery website · call with Sweet Crumbs</p>
-            <Soon />
+            <span className="rounded-full border border-line-2 px-2.5 py-0.5 text-[11px] font-medium text-ink-2">Sample call</span>
           </div>
           <h1 className="mt-1 font-serif text-[clamp(32px,4.4vw,48px)] leading-tight tracking-tight">
             Live call <em className="hl hl-draw">assistant</em>
@@ -69,16 +68,12 @@ export function CallPreview() {
             <span className="h-2 w-2 animate-pulse rounded-full bg-[#e5533d]" aria-hidden="true" />
             Preview · {clock}
           </span>
-          <button type="button" disabled className="cursor-not-allowed rounded-xl border border-line-2 bg-sheet px-4 py-2 text-sm font-medium text-ink-3">
-            Connect Meet or Zoom
-          </button>
         </div>
       </div>
 
       <p className="mb-6 rounded-2xl bg-panel px-4 py-3 text-sm text-ink-2" role="note">
-        This is a preview with a sample call. Nothing is listening to your microphone. When it launches, it will follow your
-        Google Meet or Zoom call. The client will be told before anything is transcribed, no audio will be kept, and teammates
-        on the project will see the notes.
+        A sample call, played back. Nothing is listening to your microphone. In a real call, BriefReady follows your Google
+        Meet or Zoom tab, no audio is kept, and the notes are saved to the project for your team.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr_0.9fr]">

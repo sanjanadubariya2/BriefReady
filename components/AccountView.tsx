@@ -10,6 +10,7 @@ import { formatFull } from "@/lib/time";
 import { PROJECT_TYPE_LABELS, PROJECT_TYPES, type ProjectType } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ConnectionsCard } from "./project/ConnectionsCard";
 import { ErrorState, PageSkeleton } from "./PageShell";
 import { Toast, useToast } from "./Toast";
 
@@ -170,6 +171,8 @@ export function AccountView() {
       </section>
 
       <WorkProfileCard />
+
+      <ConnectionsCard showToast={showToast} />
 
       <section aria-labelledby="acc-prefs" className={card}>
         <h2 id="acc-prefs" className="text-sm font-semibold uppercase tracking-wide text-stone-500">

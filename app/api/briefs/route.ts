@@ -56,5 +56,14 @@ export async function POST(req: Request) {
     logDbError("create brief", error);
     return errors.server();
   }
+  // Start the project timeline (best effort: the brief is already saved).
+  const { error: noteErr } = await supabase.from("project_notes").insert({
+    brief_id: data.id,
+    author_id: auth.ctx.userId,
+    author_name: auth.ctx.email,
+    kind: "created",
+    body: "Started the project.",
+  });
+  if (noteErr) logDbError("timeline start", noteErr);
   return json({ id: data.id, updatedAt: data.updated_at }, 201);
 }

@@ -1,13 +1,14 @@
 "use client";
 
 import { Fragment, useMemo } from "react";
+import { TURN_MARK, turnKindOfMark } from "@/lib/changes";
 import type { Item } from "@/lib/types";
 
-const REPLY_MARK = /(\n*--- Client reply(?: \([^)\n]*\))? ---\n)/;
+const TURN_LABEL = { reply: "Client replied", email: "Client emailed", call: "From the call" } as const;
 
-/** Plain text, with each "client reply" marker drawn as a divider in the conversation. */
+/** Plain text, with each turn marker (client reply, email, call) drawn as a divider in the conversation. */
 function Plain({ text }: { text: string }) {
-  const parts = text.split(REPLY_MARK);
+  const parts = text.split(TURN_MARK);
   return (
     <>
       {parts.map((p, i) => {
@@ -17,7 +18,7 @@ function Plain({ text }: { text: string }) {
           <span key={i} className="my-4 flex items-center gap-3 font-sans text-xs font-medium uppercase tracking-wider text-ink-3">
             <span className="h-px flex-1 bg-line" />
             <span className="rounded-full bg-chat px-2.5 py-1 normal-case tracking-normal text-forest">
-              Client replied{day ? ` · ${day}` : ""}
+              {TURN_LABEL[turnKindOfMark(p)]}{day ? ` · ${day}` : ""}
             </span>
             <span className="h-px flex-1 bg-line" />
           </span>

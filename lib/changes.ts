@@ -40,17 +40,36 @@ export function diffItems(before: Item[], after: Item[]): Change[] {
 // across the whole conversation, and saved projects need no extra storage.
 // ---------------------------------------------------------------------------
 
-const MARK = /\n*--- Client reply(?: \(([^)\n]*)\))? ---\n/g;
+export type TurnKind = "message" | "reply" | "email" | "call";
 
-/**
- * Adds a client reply after a marker line. The marker carries no date on purpose: the
- * analysis reads the whole text, and a date there would be taken as the client's deadline.
- */
-export function appendReply(text: string, reply: string): string {
-  return `${text.trimEnd()}\n\n--- Client reply ---\n${reply.trim()}`;
+/** Marker words per turn kind. Markers carry no dates or names on purpose: the analysis
+ * reads the whole text, and a date there would be taken as the client's deadline. */
+const MARK_WORDS: Record<Exclude<TurnKind, "message">, string> = {
+  reply: "Client reply",
+  email: "Client email",
+  call: "Call notes",
+};
+
+const MARK = /\n*--- (Client reply|Client email|Call notes)(?: \(([^)\n]*)\))? ---\n/g;
+/** The same marker with one capture group around it, for String.split in the UI. */
+export const TURN_MARK = /(\n*--- (?:Client reply|Client email|Call notes)(?: \([^)\n]*\))? ---\n)/;
+
+export function turnKindOfMark(mark: string): Exclude<TurnKind, "message"> {
+  if (mark.includes("Client email")) return "email";
+  if (mark.includes("Call notes")) return "call";
+  return "reply";
 }
 
-export type Turn = { kind: "message" | "reply"; label: string | null; text: string };
+/** Adds a turn (client reply, email or call excerpt) after a marker line. */
+export function appendTurn(text: string, kind: Exclude<TurnKind, "message">, body: string): string {
+  return `${text.trimEnd()}\n\n--- ${MARK_WORDS[kind]} ---\n${body.trim()}`;
+}
+
+export function appendReply(text: string, reply: string): string {
+  return appendTurn(text, "reply", reply);
+}
+
+export type Turn = { kind: TurnKind; label: string | null; text: string };
 
 export function splitConversation(text: string): Turn[] {
   const turns: Turn[] = [];
@@ -59,8 +78,8 @@ export function splitConversation(text: string): Turn[] {
   let kind: Turn["kind"] = "message";
   for (const m of text.matchAll(MARK)) {
     turns.push({ kind, label, text: text.slice(last, m.index).trim() });
-    kind = "reply";
-    label = m[1] ?? null;
+    kind = turnKindOfMark(m[1]);
+    label = m[2] ?? null;
     last = m.index + m[0].length;
   }
   turns.push({ kind, label, text: text.slice(last).trim() });

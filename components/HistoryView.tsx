@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BriefListItem } from "@/lib/persist";
 import { formatFull, formatUpdated } from "@/lib/time";
 import { PROJECT_TYPE_LABELS, type ProjectType } from "@/lib/types";
+import { useAuth } from "./AuthProvider";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorState, PageSkeleton } from "./PageShell";
 import { StatusBadge } from "./StatusBadge";
@@ -19,6 +20,7 @@ const smallBtn =
 
 export function HistoryView() {
   const router = useRouter();
+  const { user } = useAuth();
   const { toast, showToast } = useToast();
   const [query, setQuery] = useState("");
   const [q, setQ] = useState(""); // debounced
@@ -220,6 +222,11 @@ export function HistoryView() {
                       </span>
                       <span title={formatFull(item.updated_at)}>Updated {formatUpdated(item.updated_at)}</span>
                       {item.engine === "basic" && <span>· Basic analysis</span>}
+                      {user && item.user_id !== user.id && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-forest-soft px-1.5 py-0.5 font-medium text-forest">
+                          Shared with you
+                        </span>
+                      )}
                       {item.share_slug && (
                         <span className="inline-flex items-center gap-1 text-indigo-700">
                           <span aria-hidden="true">🔗</span> Shared link on
@@ -242,16 +249,18 @@ export function HistoryView() {
                     <button type="button" className={smallBtn} disabled={busyId === item.id} onClick={() => void duplicate(item)}>
                       {busyId === item.id && !toDelete ? "Duplicating…" : "Duplicate"}
                     </button>
-                    <button
-                      type="button"
-                      className={`${smallBtn} text-rose-700 hover:bg-rose-50`}
-                      onClick={() => {
-                        setDeleteError(null);
-                        setToDelete(item);
-                      }}
-                    >
-                      Delete
-                    </button>
+                    {(!user || item.user_id === user.id) && (
+                      <button
+                        type="button"
+                        className={`${smallBtn} text-rose-700 hover:bg-rose-50`}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setToDelete(item);
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </li>

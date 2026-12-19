@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { analyze, MAX_CHARS, MIN_CHARS } from "@/lib/analyze";
+import { analyze } from "@/lib/analyze";
+import { MAX_PROJECT_CHARS, MIN_CHARS } from "@/lib/analyze-limits";
 import { checkRateLimit, clientId } from "@/lib/ratelimit";
 import { PROJECT_TYPES } from "@/lib/types";
 import { workProfileSchema } from "@/lib/work-profile";
@@ -36,9 +37,9 @@ export async function POST(req: Request) {
       400,
     );
   }
-  if (text.length > MAX_CHARS) {
+  if (text.length > MAX_PROJECT_CHARS) {
     return json(
-      { error: "invalid_input", message: `The request is too long (max ${MAX_CHARS.toLocaleString("en-IN")} characters).` },
+      { error: "invalid_input", message: `The request is too long (max ${MAX_PROJECT_CHARS.toLocaleString("en-IN")} characters).` },
       400,
     );
   }

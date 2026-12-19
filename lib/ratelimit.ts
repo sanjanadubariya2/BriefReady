@@ -100,3 +100,42 @@ export async function checkSaveRateLimit(userId: string): Promise<Verdict> {
   if (saveMemory.size > 5000) saveMemory.clear();
   return { ok: true };
 }
+
+// ---------------------------------------------------------------------------
+// Named limits for the newer endpoints (call transcription, inbound email):
+// `max` hits per `windowSec`, per key. Upstash when configured, memory otherwise.
+// ---------------------------------------------------------------------------
+
+const namedUpstash = new Map<string, Ratelimit | null>();
+const namedMemory = new Map<string, number[]>();
+
+export async function checkLimit(name: string, key: string, max: number, windowSec: number): Promise<Verdict> {
+  const configKey = `${name}:${max}:${windowSec}`;
+  if (!namedUpstash.has(configKey)) {
+    namedUpstash.set(
+      configKey,
+      process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
+        ? new Ratelimit({ redis: Redis.fromEnv(), limiter: Ratelimit.slidingWindow(max, `${windowSec} s`), prefix: `br:${name}` })
+        : null,
+    );
+  }
+  const id = createHash("sha256").update(`briefready-${name}:${key}`).digest("hex").slice(0, 32);
+  const u = namedUpstash.get(configKey);
+  if (u) {
+    try {
+      const r = await u.limit(id);
+      return r.success ? { ok: true } : { ok: false, retryAfter: Math.max(1, Math.ceil((r.reset - Date.now()) / 1000)) };
+    } catch {
+      // fall through to memory
+    }
+  }
+  const now = Date.now();
+  const windowMs = windowSec * 1000;
+  const memKey = `${name}:${id}`;
+  const hits = (namedMemory.get(memKey) ?? []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) return { ok: false, retryAfter: Math.ceil((windowMs - (now - hits[0])) / 1000) };
+  hits.push(now);
+  namedMemory.set(memKey, hits);
+  if (namedMemory.size > 5000) namedMemory.clear();
+  return { ok: true };
+}
