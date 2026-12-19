@@ -35,10 +35,15 @@ export function hashOfAddress(address: string): string | null {
 
 /** The user's forwarding address: INBOUND_EMAIL_ADDRESS with "+token" added before the @. */
 export function inboxAddress(base: string, token: string, projectRef?: string): string | null {
-  const at = base.indexOf("@");
-  if (at <= 0) return null;
-  const local = base.slice(0, at).split("+")[0];
-  return `${local}+${token}${projectRef ? `.${projectRef}` : ""}${base.slice(at)}`;
+  const clean = base.trim();
+  const at = clean.lastIndexOf("@");
+  if (at < 0) return null;
+  const domain = clean.slice(at + 1).replace(/[>\s]/g, "").toLowerCase();
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return null;
+  // Any local part works on a catch-all receiving domain; placeholders like "<anything>" become "inbox".
+  const given = clean.slice(0, at).split("+")[0].toLowerCase();
+  const local = /^[a-z0-9._-]{1,40}$/.test(given) ? given : "inbox";
+  return `${local}+${token}${projectRef ? `.${projectRef}` : ""}@${domain}`;
 }
 
 /** First 8 hex characters of a project id: short enough for an address, checked against the owner. */

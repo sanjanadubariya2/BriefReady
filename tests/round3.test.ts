@@ -38,6 +38,9 @@ describe("inbound email", () => {
     expect(parseMailboxHash(`${TOKEN}.0f1e2d3c`)).toEqual({ token: TOKEN, projectRef: "0f1e2d3c" });
     expect(parseMailboxHash("not-a-token")).toEqual({ token: null, projectRef: null });
     expect(inboxAddress("abc@inbound.postmarkapp.com", TOKEN)).toBe(`abc+${TOKEN}@inbound.postmarkapp.com`);
+    expect(inboxAddress("<anything>@xyz.resend.app", TOKEN)).toBe(`inbox+${TOKEN}@xyz.resend.app`);
+    expect(inboxAddress(" Inbox@XYZ.resend.app ", TOKEN)).toBe(`inbox+${TOKEN}@xyz.resend.app`);
+    expect(inboxAddress("not-an-address", TOKEN)).toBeNull();
     expect(projectRefOf("0F1E2D3C-aaaa-bbbb-cccc-dddddddddddd")).toBe("0f1e2d3c");
   });
 
@@ -107,6 +110,18 @@ describe("inbound email", () => {
     });
     expect(e?.text).toContain("Launch on 20 Jan.");
     expect(fromResendEmail({ to: ["x@y.z"], text: "  ", html: null })).toBeNull();
+  });
+});
+
+describe("reply links", async () => {
+  const { gmailLink, outlookLink } = await import("@/lib/reply");
+  it("opens a filled-in reply in Gmail and Outlook", () => {
+    const g = new URL(gmailLink("Re: Website & app", "Hi Riya,\n1. Budget?", "riya@x.in"));
+    expect(g.host).toBe("mail.google.com");
+    expect(Object.fromEntries(g.searchParams)).toMatchObject({ view: "cm", to: "riya@x.in", su: "Re: Website & app", body: "Hi Riya,\n1. Budget?" });
+    const o = new URL(outlookLink("Re: Website", "Hi", null));
+    expect(o.searchParams.get("subject")).toBe("Re: Website");
+    expect(o.searchParams.get("to")).toBe("");
   });
 });
 

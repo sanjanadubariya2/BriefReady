@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { copyText } from "@/lib/clipboard";
 import { formatMoney } from "@/lib/flags";
-import { buildReply, emailLink, replySubject, type Channel, type ReplyParts, type Tone } from "@/lib/reply";
+import { buildReply, emailLink, gmailLink, outlookLink, replySubject, type Channel, type ReplyParts, type Tone } from "@/lib/reply";
 import { coveredByTerms, termLines, wording } from "@/lib/work-profile";
 import { useWorkProfile } from "../useWorkProfile";
 import type { Item, Question, Status } from "@/lib/types";
@@ -195,13 +195,33 @@ export function ReplyComposer({
 
       <div className="flex flex-wrap items-center gap-2.5">
         {channel === "email" && (
-          <a
-            href={emailLink(subject, text, replyEmail?.to)}
-            onClick={() => sent(replyEmail?.to ? `Email to ${replyEmail.to} opened.` : "Email draft opened.")}
-            className="group inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-paper transition hover:-translate-y-px"
-          >
-            Open in email <span className="text-marigold transition-transform group-hover:translate-x-0.5">↗</span>
-          </a>
+          <>
+            <a
+              href={gmailLink(subject, text, replyEmail?.to)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => sent(replyEmail?.to ? `Reply to ${replyEmail.to} opened in Gmail.` : "Reply opened in Gmail.")}
+              className="group inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-paper transition hover:-translate-y-px"
+            >
+              Reply in Gmail <span className="text-marigold transition-transform group-hover:translate-x-0.5">↗</span>
+            </a>
+            <a
+              href={outlookLink(subject, text, replyEmail?.to)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => sent("Reply opened in Outlook.")}
+              className="rounded-xl border border-line-2 bg-sheet px-4 py-2.5 text-sm font-medium text-ink transition hover:border-ink"
+            >
+              Outlook
+            </a>
+            <a
+              href={emailLink(subject, text, replyEmail?.to)}
+              onClick={() => sent("Email draft opened.")}
+              className="rounded-xl border border-line-2 bg-sheet px-4 py-2.5 text-sm font-medium text-ink transition hover:border-ink"
+            >
+              Mail app
+            </a>
+          </>
         )}
         <button
           type="button"

@@ -110,6 +110,18 @@ export function emailLink(subject: string, body: string, to?: string | null): st
   return `mailto:${to ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
+/** A ready-to-send reply in Gmail on the web (opens the compose window, nothing is sent). */
+export function gmailLink(subject: string, body: string, to?: string | null): string {
+  const q = new URLSearchParams({ view: "cm", fs: "1", to: to ?? "", su: subject, body });
+  return `https://mail.google.com/mail/?${q.toString()}`;
+}
+
+/** The same in Outlook on the web (work and personal accounts). */
+export function outlookLink(subject: string, body: string, to?: string | null): string {
+  const q = new URLSearchParams({ to: to ?? "", subject, body });
+  return `https://outlook.office.com/mail/deeplink/compose?${q.toString()}`;
+}
+
 /** "Re: <subject>" for a reply in the client's email thread (without stacking Re: Re:). */
 export function replySubject(subject: string): string {
   const s = subject.trim();

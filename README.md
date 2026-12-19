@@ -74,7 +74,7 @@ Every missing point also says *why* it matters, which helps students and new fre
 **Reply to the client**
 - **The reply:** a drafted message that plays back what you understood, offers choices for unclear points and asks for what's missing.
 - **Your voice:** "I" or "we", "quote" or "start" for in-house teams, your usual terms and your sign-off.
-- **Sending:** open it as an email draft or copy it. Nothing is ever sent for you.
+- **Sending:** one click opens the reply, ready to send, in **Gmail**, **Outlook** or your mail app, with the client's address and "Re:" subject filled in. Or copy it for chat. Nothing is ever sent for you.
 
 **Follow the conversation**
 - **Client replied:** paste the client's answer, and a *What changed* panel shows which points it settled. Questions already answered are not asked again.
@@ -97,7 +97,7 @@ Every missing point also says *why* it matters, which helps students and new fre
 
 **Client emails and Notion** (Account → Connections)
 - **Your private address:** forward a client's email (or set a Gmail/Outlook filter) to it. A new email starts a project; a reply in the same thread is added to that project and the project is re-checked.
-- **Reply in the thread:** on a project with an email, the Reply tab opens an email to the client with "Re: <their subject>".
+- **Reply in the thread:** on a project with an email, **Reply in Gmail** (or Outlook) opens your reply to the client with "Re: <their subject>", ready to send.
 - **Send to Notion:** one click creates a Notion page with the review, questions, brief, deliverables, conversation and team notes.
 
 **Team projects**
